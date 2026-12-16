@@ -1,0 +1,4 @@
+#!/bin/sh
+# ponytail: run Atlassian Forge CLI on the project's portable Node 24 (system node 26.3 is too old for it; `forge` on PATH is Foundry)
+D="$(cd "$(dirname "$0")" && pwd)"
+PATH="$D/.tools/node24:$PATH" exec "$D/.tools/node24/node.exe" "$(npm prefix -g)/node_modules/@forge/cli/out/bin/cli.js" "$@"

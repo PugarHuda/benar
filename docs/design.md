@@ -1,0 +1,37 @@
+# Benar: design
+
+**One line:** Benar warns, inside the Jira work item, when the work would make something the company promised its customers untrue, and holds the work until someone decides what to do.
+
+## Why
+B2B software companies make hundreds of written promises: DPAs, security addenda, trust-centre pages, answers to customer security questionnaires. Engineers change systems every day through Jira tickets and never see those promises. "Move logs to the US region to save cost" quietly breaks "customer data is stored only in the EU" (DPA §4.2), signed by 14 customers. Nobody finds out until an audit, a renewal or a regulator.
+
+Closest Codegeist 2026 entries track promise *dates* (RippleGuard, Kept) or contract *obligations* (Covenant). Benar tracks whether a *statement stays true*.
+
+## Category and bonus
+- Apps for Business Teams (security, legal and sales own the promises; engineering triggers the risk).
+- Bonus: Best app with Atlassian MCP (coding agents call `check_planned_change` before they write code). Rovo agent included.
+
+## Goals
+1. Every new or edited Jira work item is checked automatically (trigger, no click).
+2. A finding quotes the exact ticket text and the exact promise; code verifies both quotes exist verbatim, or the finding is marked "unsure".
+3. Exposure is computed by code, never by the model: customers who signed the source document, their contract value, longest notice period.
+4. A workflow validator blocks Done while a finding is open. Decisions: change the design, notify customers, revise the promise, or not affected (with reason). Each decision records who and when.
+5. Claims register page: promises, customers, open findings across work items, sample data in one click.
+6. Rovo agent + MCP tools so people and coding agents can ask "does this change break a promise?" before work starts.
+7. Published accuracy: a labelled benchmark of changes, Benar vs a keyword baseline.
+
+## Non-goals (for now)
+- Parsing PDFs of contracts. Promises are added by hand, pasted text (model extracts candidates, a person approves), or sample data.
+- Teamwork Graph, Confluence import, Bitbucket. Later, if time allows.
+
+## Anti-goals
+- Crying wolf. A noisy gate gets disabled. Prefer "unsure" over a wrong "breaks".
+- The model deciding money or deadlines.
+
+## How
+- Forge app, Jira only. UI Kit (native Jira look).
+- Storage: Forge KVS. Keys `claim:<id>`, `customer:<id>`, `finding:<issueKey>`, `usage:<yyyy-mm-dd>`.
+- Check: one Forge LLM call (claude-sonnet-5-5) with all claims + the change text, JSON out; `src/check.js` verifies quotes and computes exposure (pure, unit-tested).
+- Issue property `benar` = `{ open: n }`; validator expression reads it.
+- Trigger on created/updated (summary or description changed), `ignoreSelf`, via queue (consumer timeout 600 s).
+- Cost guard: daily LLM check limit per site.

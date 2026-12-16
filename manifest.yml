@@ -1,0 +1,146 @@
+modules:
+  jira:issuePanel:
+    - key: benar-panel
+      resource: panel
+      resolver:
+        function: resolver
+      render: native
+      title: Benar
+      icon: resource:icons;benar.svg
+  jira:globalPage:
+    - key: benar-register
+      resource: register
+      resolver:
+        function: resolver
+      render: native
+      title: Benar
+      icon: resource:icons;benar.svg
+  jira:workflowValidator:
+    - key: benar-gate
+      name: Benar promise gate
+      description: Blocks the transition while Benar has an open finding about a
+        promise to customers on this work item.
+      expression: "issue.properties['benar'] == null || issue.properties['benar'].open
+        == 0"
+      errorMessage: "This work item would make a promise to customers untrue. Open the
+        Benar panel and record a decision for each finding."
+      projectTypes: [ 'company-managed', 'team-managed' ]
+  trigger:
+    - key: benar-issue-events
+      function: on-issue-event
+      events:
+        - avi:jira:created:issue
+        - avi:jira:updated:issue
+      filter:
+        ignoreSelf: true
+  consumer:
+    - key: benar-check-consumer
+      queue: benar-checks
+      function: on-check
+  llm:
+    - key: benar-llm
+      model:
+        - claude
+  rovo:agent:
+    - key: benar-agent
+      name: Benar
+      description: Checks whether planned work would make a promise to customers
+        untrue, and explains the exposure.
+      icon: resource:icons;benar.svg
+      prompt: resource:agent;prompt.txt
+      conversationStarters:
+        - Would moving our logs to a US region break a customer promise?
+        - Does this work item affect any promise to customers?
+        - What have we promised customers about AI training?
+      actions:
+        - check-planned-change
+        - get-work-item-findings
+        - find-promises
+  rovo:mcp:
+    - key: benar-mcp
+      name: Benar promise check
+      tools:
+        - check-planned-change
+        - get-work-item-findings
+        - find-promises
+  action:
+    - key: check-planned-change
+      name: Check a planned change
+      function: action-check
+      actionVerb: GET
+      description: Before building or approving a change, checks whether it makes a
+        written promise to customers untrue. Returns each affected promise, its
+        source, the evidence, and the customers, contract value and notice period.
+      inputs:
+        change:
+          title: Planned change
+          type: string
+          required: true
+          description: A plain description of what will be built or changed, in a sentence
+            or more.
+    - key: get-work-item-findings
+      name: Get Benar findings for a work item
+      function: action-work-item
+      actionVerb: GET
+      description: Returns Benar's latest check of a Jira work item - which promises
+        to customers it affects, the exposure, and any decisions recorded.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The Jira work item key, for example KAN-12. Defaults to the work
+            item being viewed.
+    - key: find-promises
+      name: Find promises to customers
+      function: action-find
+      actionVerb: GET
+      description: Lists the promises the company has made to customers, filtered by a
+        word or topic such as encryption, EU, subprocessor or AI.
+      inputs:
+        query:
+          title: Topic or words
+          type: string
+          required: false
+          description: A word or topic to filter by. Leave empty to list all promises.
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: on-issue-event
+      handler: index.onIssueEvent
+    - key: on-check
+      handler: index.onCheck
+      timeoutSeconds: 600
+    - key: action-check
+      handler: index.checkChangeAction
+    - key: action-work-item
+      handler: index.workItemAction
+    - key: action-find
+      handler: index.findPromisesAction
+resources:
+  - key: panel
+    path: src/frontend/panel.jsx
+  - key: register
+    path: src/frontend/register.jsx
+  - key: icons
+    path: static/icons
+  - key: agent
+    path: static/agent
+app:
+  runtime:
+    name: nodejs24.x
+  rovo:
+    tag: benar
+    description: Checks if planned work breaks a promise to customers
+    keywords:
+      - promises
+      - compliance
+      - change-risk
+  id: ari:cloud:ecosystem::app/11b59eba-5b6c-41e2-a931-9ca3da5fb665
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - storage:app
+    - manage:jira-configuration
