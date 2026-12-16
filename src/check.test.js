@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseFindings, verifyFindings, exposure, isOpen, keywordBaseline, adfToText } from './check.js';
+import { CASES, score } from './bench.js';
+import { SAMPLE_CLAIMS } from './sample.js';
 
 const claims = [
   { id: 'C1', text: 'Customer data is stored only in the EU (Frankfurt and Dublin).', source: 'DPA v3', keywords: ['region', 'eu'] },
@@ -69,4 +71,13 @@ test('accepts quotes the model returns still JSON-escaped', () => {
   const text = 'Set the "region" flag\nto us-east-1';
   const out = verifyFindings([{ claim_id: 'C1', verdict: 'breaks', change_quote: 'Set the \\"region\\" flag\\nto us-east-1', claim_quote: 'stored only in the EU', why: 'x' }], claims, text);
   assert.equal(out[0].verdict, 'breaks');
+});
+
+test('benchmark: labels point at real promises, scoring counts hits, misses and false alarms', () => {
+  const ids = new Set(SAMPLE_CLAIMS.map((c) => c.id));
+  for (const c of CASES) for (const id of [...c.hit, ...c.ok]) assert.ok(ids.has(id), `${c.id} ${id}`);
+  assert.equal(CASES.filter((c) => c.hit.length).length, 30);
+  const cases = [{ id: 'a', hit: ['C01'], ok: ['C02'] }, { id: 'b', hit: [], ok: [] }, { id: 'c', hit: ['C03'], ok: [] }];
+  const s = score({ a: ['C01', 'C02'], b: ['C05'], c: [] }, cases);
+  assert.deepEqual([s.tp, s.fp, s.fn, s.caught, s.held], [1, 1, 1, 1, 1]);
 });
