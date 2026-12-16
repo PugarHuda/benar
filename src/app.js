@@ -182,10 +182,24 @@ async function freshState(issueKey) {
   return { state, issue };
 }
 
+// Write a decision only if nothing moved underneath it: same text, same check.
+async function saveDecisionState(issueKey, state) {
+  const [now, issue] = await Promise.all([getState(issueKey), readIssue(issueKey)]);
+  if (!now || now.checkedAt !== state.checkedAt || textHash(issue.text) !== state.hash) {
+    throw new Error('This work item was edited or re-checked meanwhile. Reload the panel and decide again.');
+  }
+  await kvs.set(`finding:${issueKey}`, state);
+  await setIssueProperty(issueKey, state);
+}
+
+// The panel and Rovo only need totals; customer names stay on the admin-only Benar page.
+const hideNames = ({ customers: _hidden, ...rest }) => rest;
+
 export async function issueView(issueKey) {
   const [state, claims, customers] = await Promise.all([getState(issueKey), listClaims(), listCustomers()]);
   if (!state) return { issueKey, pending: true, claimCount: claims.length };
-  return { ...state, ...withExposure(state.findings, claims, customers), claimCount: claims.length };
+  const { findings, total } = withExposure(state.findings, claims, customers);
+  return { ...state, findings: findings.map((f) => ({ ...f, exposure: hideNames(f.exposure) })), total: hideNames(total), claimCount: claims.length };
 }
 
 // ---------- decisions ----------
@@ -196,7 +210,7 @@ const DECISIONS = {
   not_affected: 'Not affected',
 };
 
-export async function decide(issueKey, claimId, type, note, accountId) {
+export async function decide(issueKey, claimId, type, note, accountId, callerIsAdmin = false) {
   if (!DECISIONS[type]) throw new Error('Unknown decision');
   if (type === 'not_affected' && !String(note || '').trim()) throw new Error('Say why the promise is not affected.');
   const { state, issue } = await freshState(issueKey);
@@ -210,8 +224,9 @@ export async function decide(issueKey, claimId, type, note, accountId) {
     taskKey = await createLinkedTask(issue, `Notify ${exp.count} customers before ${issue.key}: ${claim.source} ${claim.section}`, [
       para(`${issue.key} would change this promise: "${claim.text}" (${claim.source} ${claim.section}).`),
       para(`Longest notice period: ${exp.noticeDays} days. ${issue.key} should not ship before the notice period ends.`),
-      para('Customers to notify:'),
-      bullets(exp.customers.map((c) => `${c.name} (notice ${c.noticeDays} days)`)),
+      ...(callerIsAdmin
+        ? [para('Customers to notify:'), bullets(exp.customers.map((c) => `${c.name} (notice ${c.noticeDays} days)`))]
+        : [para(`${exp.count} customers signed ${claim.source}. A Jira admin can see who they are on the Benar page.`)]),
       para(`Draft notice: "We plan a change that affects ${claim.source} ${claim.section}. ${f.why} We will make this change no earlier than ${exp.noticeDays} days from this notice. Reply to this message with any questions or objections."`),
     ]);
   }
@@ -224,8 +239,7 @@ export async function decide(issueKey, claimId, type, note, accountId) {
     await saveClaim({ ...claim, status: 'revising' });
   }
   f.decision = { type, label: DECISIONS[type], note: String(note || ''), by: accountId, at: new Date().toISOString(), taskKey, hash: state.hash, claimText: claim.text };
-  await kvs.set(`finding:${issueKey}`, state);
-  await setIssueProperty(issueKey, state);
+  await saveDecisionState(issueKey, state);
   return issueView(issueKey);
 }
 
@@ -234,8 +248,7 @@ export async function reopen(issueKey, claimId) {
   const f = state.findings.find((x) => x.claimId === claimId);
   if (!f) throw new Error('Finding not found; re-run the check.');
   delete f.decision;
-  await kvs.set(`finding:${issueKey}`, state);
-  await setIssueProperty(issueKey, state);
+  await saveDecisionState(issueKey, state);
   return issueView(issueKey);
 }
 

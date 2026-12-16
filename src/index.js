@@ -18,7 +18,7 @@ resolver.define('recheck', async ({ context }) => {
 // Decisions open the workflow gate, so they need edit rights on the work item.
 resolver.define('decide', async ({ payload, context }) => {
   await app.requireIssue(issueKeyOf(context), 'EDIT_ISSUES');
-  return app.decide(issueKeyOf(context), payload.claimId, payload.type, payload.note, context.accountId);
+  return app.decide(issueKeyOf(context), payload.claimId, payload.type, payload.note, context.accountId, await app.isAdmin());
 });
 resolver.define('reopen', async ({ payload, context }) => {
   await app.requireIssue(issueKeyOf(context), 'EDIT_ISSUES');

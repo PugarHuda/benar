@@ -64,3 +64,9 @@ test('baseline and ADF helpers', () => {
   const adf = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hello' }, { type: 'text', text: ' world' }] }] };
   assert.equal(adfToText(adf), 'Hello world\n');
 });
+
+test('accepts quotes the model returns still JSON-escaped', () => {
+  const text = 'Set the "region" flag\nto us-east-1';
+  const out = verifyFindings([{ claim_id: 'C1', verdict: 'breaks', change_quote: 'Set the \\"region\\" flag\\nto us-east-1', claim_quote: 'stored only in the EU', why: 'x' }], claims, text);
+  assert.equal(out[0].verdict, 'breaks');
+});

@@ -39,6 +39,8 @@ export function parseFindings(content) {
   return out.findings;
 }
 
+// The work item reaches the model as a JSON string, so a quote may come back still escaped (\" or \n).
+const unescape = (q) => String(q || '').replace(/\\[nrt]/g, ' ').replace(/\\"/g, '"').replace(/\\\\/g, '\\');
 const norm = (s) => String(s || '').toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim();
 
 // The model may only point at text that exists. A quote we cannot find downgrades the finding to "unsure".
@@ -49,7 +51,7 @@ export function verifyFindings(raw, claims, changeText) {
   for (const f of raw) {
     const claim = byId.get(f.claim_id);
     if (!claim || !RANK[f.verdict]) continue;
-    const quotesOk = norm(f.change_quote).length > 2 && change.includes(norm(f.change_quote)) && norm(claim.text).includes(norm(f.claim_quote));
+    const quotesOk = norm(f.change_quote).length > 2 && (change.includes(norm(f.change_quote)) || change.includes(norm(unescape(f.change_quote)))) && norm(claim.text).includes(norm(f.claim_quote));
     const finding = {
       claimId: claim.id,
       verdict: quotesOk ? (f.verdict === 'breaks' ? 'breaks' : 'at_risk') : 'unsure',
