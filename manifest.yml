@@ -20,10 +20,11 @@ modules:
       name: Benar promise gate
       description: Blocks the transition while Benar has an open finding about a
         promise to customers on this work item.
-      expression: "issue.properties['benar'] == null || issue.properties['benar'].open
-        == 0"
-      errorMessage: "This work item would make a promise to customers untrue. Open the
-        Benar panel and record a decision for each finding."
+      expression: "issue.properties['benar'] == null || (issue.properties['benar'].open
+        == 0 && issue.properties['benar'].pending != true)"
+      errorMessage: "Benar: this work item would make a promise to customers untrue, or
+        its latest edit has not been checked yet. Open the Benar panel and record a
+        decision for each finding, or wait for the check to finish."
       projectTypes: [ 'company-managed', 'team-managed' ]
   trigger:
     - key: benar-issue-events

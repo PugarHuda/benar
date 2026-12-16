@@ -15,21 +15,33 @@ resolver.define('recheck', async ({ context }) => {
   await enqueue(issueKeyOf(context), true);
   return { queued: true };
 });
-resolver.define('decide', ({ payload, context }) => app.decide(issueKeyOf(context), payload.claimId, payload.type, payload.note, context.accountId));
-resolver.define('reopen', ({ payload, context }) => app.reopen(issueKeyOf(context), payload.claimId));
+// Decisions open the workflow gate, so they need edit rights on the work item.
+resolver.define('decide', async ({ payload, context }) => {
+  await app.requireIssue(issueKeyOf(context), 'EDIT_ISSUES');
+  return app.decide(issueKeyOf(context), payload.claimId, payload.type, payload.note, context.accountId);
+});
+resolver.define('reopen', async ({ payload, context }) => {
+  await app.requireIssue(issueKeyOf(context), 'EDIT_ISSUES');
+  return app.reopen(issueKeyOf(context), payload.claimId);
+});
 
 resolver.define('registerView', () => app.registerView());
 resolver.define('listProjects', () => app.listProjects());
-resolver.define('saveClaim', ({ payload }) => app.saveClaim(payload));
-resolver.define('deleteClaim', ({ payload }) => app.deleteClaim(payload.id));
-resolver.define('saveCustomer', ({ payload }) => app.saveCustomer(payload));
-resolver.define('extractClaims', ({ payload }) => app.extractClaims(payload.text, payload.source));
-resolver.define('loadSample', async ({ payload }) => {
+// The promise register and customer data are admin-only to change.
+const adminOnly = (fn) => async (req) => {
+  await app.requireAdmin();
+  return fn(req);
+};
+resolver.define('saveClaim', adminOnly(({ payload }) => app.saveClaim({ ...payload, status: payload.id ? payload.status : 'active' })));
+resolver.define('deleteClaim', adminOnly(({ payload }) => app.deleteClaim(payload.id)));
+resolver.define('saveCustomer', adminOnly(({ payload }) => app.saveCustomer(payload)));
+resolver.define('extractClaims', adminOnly(({ payload }) => app.extractClaims(payload.text, payload.source)));
+resolver.define('loadSample', adminOnly(async ({ payload }) => {
   const keys = await app.loadSample(payload.projectKey);
   for (const k of keys) await enqueue(k);
   return { created: keys };
-});
-resolver.define('removeSample', () => app.removeSample());
+}));
+resolver.define('removeSample', adminOnly(() => app.removeSample()));
 
 export const handler = resolver.getDefinitions();
 
@@ -37,7 +49,9 @@ export const handler = resolver.getDefinitions();
 export async function onIssueEvent(event) {
   const created = event.eventType === 'avi:jira:created:issue';
   const textChanged = (event.changelog?.items || []).some((i) => ['summary', 'description'].includes(i.field));
-  if (created || textChanged) await enqueue(event.issue.key);
+  if (!created && !textChanged) return;
+  await app.markPending(event.issue.key);
+  await enqueue(event.issue.key);
 }
 
 export async function onCheck(event) {
@@ -64,8 +78,9 @@ const brief = ({ findings, total }) => ({
 });
 
 export async function checkChangeAction(payload) {
-  const text = String(payload.change || '').trim();
+  const text = String(payload.change || '').trim().slice(0, 4000);
   if (text.length < 10) return { error: 'Describe the planned change in a sentence or more.' };
+  if (!(await app.useCheckBudget())) return { error: 'Benar has reached its daily check limit on this site. Try again tomorrow.' };
   const [claims, customers] = await Promise.all([app.listClaims(), app.listCustomers()]);
   if (!claims.length) return { error: 'No promises recorded yet. Add them on the Benar page in Jira.' };
   const { findings } = await app.judge(text, claims);
@@ -75,6 +90,11 @@ export async function checkChangeAction(payload) {
 export async function workItemAction(payload) {
   const key = String(payload.issueKey || payload.context?.jira?.issueKey || '').trim().toUpperCase();
   if (!/^[A-Z][A-Z0-9_]+-\d+$/.test(key)) return { error: 'Give a work item key such as KAN-12.' };
+  try {
+    await app.requireIssue(key);
+  } catch {
+    return { error: `No work item ${key} that you can see.` };
+  }
   const view = await app.issueView(key);
   if (view.pending) return { workItem: key, status: 'Not checked yet. Benar checks new and edited work items within a few minutes.' };
   return { workItem: key, checkedAt: view.checkedAt, ...brief(view) };

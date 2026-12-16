@@ -58,7 +58,7 @@ export async function saveCustomer(c) {
   return clean;
 }
 
-async function useCheckBudget() {
+export async function useCheckBudget() {
   const key = `usage:${new Date().toISOString().slice(0, 10)}`;
   const used = (await kvs.get(key)) || 0; // ponytail: not atomic; a few extra checks under concurrency is fine for a cost guard
   if (used >= DAILY_CHECK_LIMIT) return false;
@@ -75,6 +75,20 @@ async function jira(path, opts = {}, as = 'app') {
   return body ? JSON.parse(body) : null;
 }
 
+// ---------- permissions, always checked as the calling user ----------
+async function userHas(permission, issueKey) {
+  const q = new URLSearchParams({ permissions: permission, ...(issueKey ? { issueKey } : {}) });
+  const r = await jira(route`/rest/api/3/mypermissions?${q}`, {}, 'user');
+  return Boolean(r.permissions?.[permission]?.havePermission);
+}
+export const isAdmin = () => userHas('ADMINISTER');
+export async function requireAdmin() {
+  if (!(await isAdmin())) throw new Error('Only Jira admins can change promises, customers and sample data.');
+}
+export async function requireIssue(issueKey, permission = 'BROWSE_PROJECTS') {
+  if (!issueKey || !(await userHas(permission, issueKey).catch(() => false))) throw new Error('You do not have access to this work item.');
+}
+
 export async function readIssue(issueKey) {
   const i = await jira(route`/rest/api/3/issue/${issueKey}?fields=summary,description,labels,project`);
   return {
@@ -84,6 +98,11 @@ export async function readIssue(issueKey) {
     summary: i.fields.summary || '',
     text: `${i.fields.summary || ''}\n\n${adfToText(i.fields.description)}`.trim(),
   };
+}
+
+// Text changed and a check is queued: the gate stays closed until that check completes.
+export async function markPending(issueKey) {
+  await jira(route`/rest/api/3/issue/${issueKey}/properties/benar`, { method: 'PUT', body: JSON.stringify({ open: 0, pending: true }) });
 }
 
 async function setIssueProperty(issueKey, state) {
@@ -137,11 +156,14 @@ export async function checkIssue(issueKey, { force = false } = {}) {
   if (!claims.length) {
     state.note = 'No promises yet. Add them on the Benar page.';
   } else if (!(await useCheckBudget())) {
-    state = { ...(prev || state), note: `Daily check limit (${DAILY_CHECK_LIMIT}) reached; checks resume tomorrow.` };
-    return state;
+    state = { ...(prev || state), hash: null, note: `Daily check limit (${DAILY_CHECK_LIMIT}) reached; checks resume tomorrow. The workflow gate stays closed until this work item is checked.` };
+    await kvs.set(`finding:${issueKey}`, state);
+    return state; // issue property keeps pending: true
   } else {
     const { findings, usage } = await judge(issue.text, claims);
-    const decided = new Map((prev?.findings || []).filter((f) => f.decision).map((f) => [f.claimId, f.decision]));
+    const claimText = new Map(claims.map((c) => [c.id, c.text]));
+    const stillValid = (d, claimId) => d && d.hash === hash && d.claimText === claimText.get(claimId);
+    const decided = new Map((prev?.findings || []).filter((f) => stillValid(f.decision, f.claimId)).map((f) => [f.claimId, f.decision]));
     state.findings = findings.map((f) => (decided.has(f.claimId) ? { ...f, decision: decided.get(f.claimId) } : f));
     state.usage = usage;
   }
@@ -191,7 +213,7 @@ export async function decide(issueKey, claimId, type, note, accountId) {
     ]);
     await saveClaim({ ...claim, status: 'revising' });
   }
-  f.decision = { type, label: DECISIONS[type], note: String(note || ''), by: accountId, at: new Date().toISOString(), taskKey };
+  f.decision = { type, label: DECISIONS[type], note: String(note || ''), by: accountId, at: new Date().toISOString(), taskKey, hash: state.hash, claimText: claim.text };
   await kvs.set(`finding:${issueKey}`, state);
   await setIssueProperty(issueKey, state);
   return issueView(issueKey);
@@ -207,15 +229,30 @@ export async function reopen(issueKey, claimId) {
 }
 
 // ---------- register page ----------
+async function browsableProjects(projectKeys) {
+  const ok = new Set();
+  for (let i = 0; i < projectKeys.length; i += 50) {
+    const q = new URLSearchParams(projectKeys.slice(i, i + 50).map((k) => ['keys', k]));
+    q.set('maxResults', '50');
+    const r = await jira(route`/rest/api/3/project/search?${q}`, {}, 'user');
+    for (const p of r.values || []) ok.add(p.key);
+  }
+  return ok;
+}
+
 export async function registerView() {
-  const [claims, customers, states] = await Promise.all([listClaims(), listCustomers(), listByPrefix('finding:')]);
+  const [claims, customers, allStates, admin] = await Promise.all([listClaims(), listCustomers(), listByPrefix('finding:'), isAdmin()]);
+  // ponytail: project-level visibility; add issue-security-level checks if a site uses them
+  const projectOf = (key) => key.slice(0, key.lastIndexOf('-'));
+  const visible = await browsableProjects([...new Set(allStates.map((s) => projectOf(s.issueKey)))]);
+  const states = allStates.filter((s) => visible.has(projectOf(s.issueKey)));
   const items = states
     .map((s) => ({ issueKey: s.issueKey, summary: s.summary, checkedAt: s.checkedAt, ...withExposure(s.findings, claims, customers) }))
     .filter((s) => s.findings.length)
     .sort((a, b) => b.total.arr - a.total.arr);
   const openIds = [...new Set(items.flatMap((s) => s.findings.filter(isOpen).map((f) => f.claimId)))];
   const usedToday = (await kvs.get(`usage:${new Date().toISOString().slice(0, 10)}`)) || 0;
-  return { claims, customers, items, atRisk: exposure(openIds, claims, customers), usedToday, limit: DAILY_CHECK_LIMIT };
+  return { claims, customers: admin ? customers : [], isAdmin: admin, items, atRisk: exposure(openIds, claims, customers), usedToday, limit: DAILY_CHECK_LIMIT };
 }
 
 export async function listProjects() {

@@ -10,8 +10,9 @@ const change = 'Move application logs to the us-east-1 bucket to cut storage cos
 
 test('parses JSON wrapped in prose or fences', () => {
   assert.equal(parseFindings('```json\n{"findings":[{"claim_id":"C1"}]}\n```').length, 1);
-  assert.deepEqual(parseFindings('no json here'), []);
-  assert.deepEqual(parseFindings('{broken'), []);
+  assert.throws(() => parseFindings('no json here'));
+  assert.throws(() => parseFindings('{broken'));
+  assert.throws(() => parseFindings('{"answer":"none"}'));
   assert.equal(parseFindings([{ type: 'text', text: '{"findings":[]}' }]).length, 0);
 });
 

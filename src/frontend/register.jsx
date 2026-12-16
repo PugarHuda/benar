@@ -39,7 +39,7 @@ function AtRisk({ items }) {
   );
 }
 
-function Promises({ claims, customers, reload }) {
+function Promises({ claims, customers, reload, isAdmin }) {
   const [draft, setDraft] = useState({ text: '', source: '', section: '', topic: '' });
   const [paste, setPaste] = useState({ text: '', source: '' });
   const [candidates, setCandidates] = useState([]);
@@ -60,11 +60,12 @@ function Promises({ claims, customers, reload }) {
             { key: 't', content: <Stack space="space.050"><Text>{c.text}</Text>{c.status === 'revising' ? <Lozenge appearance="moved">Being revised</Lozenge> : null}</Stack> },
             { key: 's', content: `${c.source} ${c.section || ''}` },
             { key: 'k', content: String(signed(c)) },
-            { key: 'x', content: <Button appearance="subtle" spacing="compact" onClick={() => act(async () => { await invoke('deleteClaim', { id: c.id }); await reload(); })}>Remove</Button> },
+            { key: 'x', content: !isAdmin ? '' : <Button appearance="subtle" spacing="compact" onClick={() => act(async () => { await invoke('deleteClaim', { id: c.id }); await reload(); })}>Remove</Button> },
           ],
         }))}
       />
-      <Stack space="space.100">
+      {!isAdmin ? <Text size="small" color="color.text.subtle">Only Jira admins can add or change promises.</Text> : null}
+      {isAdmin ? <Stack space="space.100">
         <Heading size="small">Add a promise</Heading>
         <TextArea placeholder="The exact wording, e.g. Customer data is stored only in the EU." value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} />
         <Inline space="space.100">
@@ -72,8 +73,8 @@ function Promises({ claims, customers, reload }) {
           <Textfield placeholder="Section, e.g. §4.2" value={draft.section} onChange={(e) => setDraft({ ...draft, section: e.target.value })} />
           <Button appearance="primary" isDisabled={busy || !draft.text || !draft.source} onClick={() => act(async () => { await invoke('saveClaim', draft); setDraft({ text: '', source: '', section: '', topic: '' }); await reload(); })}>Add</Button>
         </Inline>
-      </Stack>
-      <Stack space="space.100">
+      </Stack> : null}
+      {isAdmin ? <Stack space="space.100">
         <Heading size="small">Find promises in a document</Heading>
         <Text size="small" color="color.text.subtle">Paste a DPA, security addendum or trust page. Benar proposes the promises it finds, copied word for word; you choose which to keep.</Text>
         <Textfield placeholder="Document name, e.g. Security Addendum v2" value={paste.source} onChange={(e) => setPaste({ ...paste, source: e.target.value })} />
@@ -85,7 +86,7 @@ function Promises({ claims, customers, reload }) {
             <Button spacing="compact" onClick={() => act(async () => { await invoke('saveClaim', c); setCandidates(candidates.filter((_, j) => j !== i)); await reload(); })}>Keep</Button>
           </Inline>
         ))}
-      </Stack>
+      </Stack> : null}
     </Stack>
   );
 }
@@ -153,7 +154,7 @@ function App() {
         <Stat label="Customers affected" value={String(data.atRisk.count)} />
         <Stat label="Contract value at risk" value={money(data.atRisk.arr)} tone={data.atRisk.arr ? 'color.text.warning.inverse' : undefined} />
       </Inline>
-      <Sample hasData={data.claims.length > 0} reload={reload} />
+      {data.isAdmin ? <Sample hasData={data.claims.length > 0} reload={reload} /> : null}
       <Tabs id="benar-tabs">
         <TabList>
           <Tab>At risk</Tab>
@@ -161,7 +162,7 @@ function App() {
           <Tab>{`Customers (${data.customers.length})`}</Tab>
         </TabList>
         <TabPanel><Box xcss={xcss({ paddingTop: 'space.200', width: '100%' })}><AtRisk items={data.items} /></Box></TabPanel>
-        <TabPanel><Box xcss={xcss({ paddingTop: 'space.200', width: '100%' })}><Promises claims={data.claims} customers={data.customers} reload={reload} /></Box></TabPanel>
+        <TabPanel><Box xcss={xcss({ paddingTop: 'space.200', width: '100%' })}><Promises claims={data.claims} customers={data.customers} reload={reload} isAdmin={data.isAdmin} /></Box></TabPanel>
         <TabPanel><Box xcss={xcss({ paddingTop: 'space.200', width: '100%' })}><Customers customers={data.customers} /></Box></TabPanel>
       </Tabs>
       <Text size="small" color="color.text.subtle">{`Checks today: ${data.usedToday} of ${data.limit}.`}</Text>
