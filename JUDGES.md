@@ -8,7 +8,7 @@
    - the words in the work item that break it;
    - the customers, contract value and notice period affected.
 
-   Click **Notify customers**. Benar creates a linked task with the customer list and a draft notice.
+   Click **Notify customers**. Benar creates a linked task with the notice deadline and a draft notice (customer names stay on the admin-only Benar page).
 4. **Ask the agent.** Open **Ask Rovo**, switch the agent to **Benar**, and try *"Would moving our logs to a US region break a customer promise?"*.
 5. **Optional: workflow gate.** In a company-managed space, open **Space settings → Workflows**, edit the workflow, open the *Done* transition, and add the validator **Benar promise gate**. A work item with an open finding can then no longer be moved to Done.
 6. **Optional: MCP.** As an org admin, enable the *Benar promise check* MCP tools for your site (Atlassian Administration → Rovo → MCP). The tools are off by default. Then point any MCP client at your site's Rovo MCP endpoint and call `check-planned-change`.

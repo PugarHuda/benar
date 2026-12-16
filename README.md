@@ -11,7 +11,7 @@ Companies make written promises to customers in DPAs, security addendums, trust 
 - **Exposure is computed by code, not AI.** Code looks up which customers signed each source document and adds up their annual contract value and longest notice period.
 - **Four decisions, each recorded with who and when:**
   - *Change the design*
-  - *Notify customers*: creates a linked task with the customer list, notice deadline and a draft notice
+  - *Notify customers*: creates a linked task with the customer count, notice deadline and a draft notice (names stay on the admin-only Benar page)
   - *Revise the promise*: creates a task and marks the promise as being revised
   - *Not affected*: a reason is required
 - **Workflow gate.** The `Benar promise gate` validator blocks a transition while a work item still has an open finding.

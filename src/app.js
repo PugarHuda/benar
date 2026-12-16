@@ -112,7 +112,6 @@ async function setIssueProperty(issueKey, state) {
 
 const adf = (blocks) => ({ type: 'doc', version: 1, content: blocks });
 const para = (text) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
-const bullets = (items) => ({ type: 'bulletList', content: items.map((t) => ({ type: 'listItem', content: [para(t)] })) });
 
 async function createLinkedTask(source, summary, blocks) {
   const types = await jira(route`/rest/api/3/issue/createmeta/${source.projectKey}/issuetypes`, {}, 'user');
@@ -190,6 +189,8 @@ async function saveDecisionState(issueKey, state) {
   }
   await kvs.set(`finding:${issueKey}`, state);
   await setIssueProperty(issueKey, state);
+  // ponytail: re-read closes most of the edit race; a revision token in the property would close it fully
+  if (textHash((await readIssue(issueKey)).text) !== state.hash) await markPending(issueKey);
 }
 
 // The panel and Rovo only need totals; customer names stay on the admin-only Benar page.
@@ -210,7 +211,7 @@ const DECISIONS = {
   not_affected: 'Not affected',
 };
 
-export async function decide(issueKey, claimId, type, note, accountId, callerIsAdmin = false) {
+export async function decide(issueKey, claimId, type, note, accountId) {
   if (!DECISIONS[type]) throw new Error('Unknown decision');
   if (type === 'not_affected' && !String(note || '').trim()) throw new Error('Say why the promise is not affected.');
   const { state, issue } = await freshState(issueKey);
@@ -224,9 +225,7 @@ export async function decide(issueKey, claimId, type, note, accountId, callerIsA
     taskKey = await createLinkedTask(issue, `Notify ${exp.count} customers before ${issue.key}: ${claim.source} ${claim.section}`, [
       para(`${issue.key} would change this promise: "${claim.text}" (${claim.source} ${claim.section}).`),
       para(`Longest notice period: ${exp.noticeDays} days. ${issue.key} should not ship before the notice period ends.`),
-      ...(callerIsAdmin
-        ? [para('Customers to notify:'), bullets(exp.customers.map((c) => `${c.name} (notice ${c.noticeDays} days)`))]
-        : [para(`${exp.count} customers signed ${claim.source}. A Jira admin can see who they are on the Benar page.`)]),
+      para(`${exp.count} customers signed ${claim.source}. Who they are is on the Benar page (Jira admins only), not in this task.`),
       para(`Draft notice: "We plan a change that affects ${claim.source} ${claim.section}. ${f.why} We will make this change no earlier than ${exp.noticeDays} days from this notice. Reply to this message with any questions or objections."`),
     ]);
   }
