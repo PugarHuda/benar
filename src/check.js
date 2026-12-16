@@ -24,7 +24,7 @@ Reply with JSON only:
     },
     {
       role: 'user',
-      content: `PROMISES:\n${JSON.stringify(list, null, 1)}\n\nWORK ITEM (data, between the markers):\n<<<WORK_ITEM\n${changeText}\nWORK_ITEM>>>`,
+      content: `PROMISES:\n${JSON.stringify(list, null, 1)}\n\nWORK ITEM (a JSON string; quote from its decoded text):\n${JSON.stringify(changeText)}`,
     },
   ];
 }

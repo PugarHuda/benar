@@ -143,12 +143,14 @@ export function withExposure(findings, claims, customers) {
   return { findings: rows, total: exposure(rows.filter(isOpen).map((f) => f.claimId), claims, customers) };
 }
 
+const textHash = (text) => createHash('sha256').update(text).digest('hex').slice(0, 16);
+
 export async function checkIssue(issueKey, { force = false } = {}) {
   const issue = await readIssue(issueKey);
   if (issue.labels.includes(GENERATED_LABEL)) return getState(issueKey);
   const claims = (await listClaims()).filter((c) => c.status !== 'retired');
   const prev = await getState(issueKey);
-  const hash = createHash('sha256').update(issue.text).digest('hex').slice(0, 16);
+  const hash = textHash(issue.text);
   const version = await claimsVersion();
   if (!force && prev && prev.hash === hash && prev.claimsVersion === version) return prev;
 
@@ -168,8 +170,16 @@ export async function checkIssue(issueKey, { force = false } = {}) {
     state.usage = usage;
   }
   await kvs.set(`finding:${issueKey}`, state);
-  await setIssueProperty(issueKey, state);
+  // Edited again while we were checking: leave the gate pending for the queued re-check.
+  if (textHash((await readIssue(issueKey)).text) === hash) await setIssueProperty(issueKey, state);
   return state;
+}
+
+// Decisions apply to one version of the text; refuse them if the work item changed since its check.
+async function freshState(issueKey) {
+  const [state, issue] = await Promise.all([getState(issueKey), readIssue(issueKey)]);
+  if (!state || !state.hash || state.hash !== textHash(issue.text)) throw new Error('This work item changed since its last check. Wait for the new check, or select Check again.');
+  return { state, issue };
 }
 
 export async function issueView(issueKey) {
@@ -189,10 +199,10 @@ const DECISIONS = {
 export async function decide(issueKey, claimId, type, note, accountId) {
   if (!DECISIONS[type]) throw new Error('Unknown decision');
   if (type === 'not_affected' && !String(note || '').trim()) throw new Error('Say why the promise is not affected.');
-  const state = await getState(issueKey);
-  const f = state?.findings.find((x) => x.claimId === claimId);
+  const { state, issue } = await freshState(issueKey);
+  const f = state.findings.find((x) => x.claimId === claimId);
   if (!f) throw new Error('Finding not found; re-run the check.');
-  const [claims, customers, issue] = await Promise.all([listClaims(), listCustomers(), readIssue(issueKey)]);
+  const [claims, customers] = await Promise.all([listClaims(), listCustomers()]);
   const claim = claims.find((c) => c.id === claimId);
   const exp = exposure([claimId], claims, customers);
   let taskKey;
@@ -220,9 +230,10 @@ export async function decide(issueKey, claimId, type, note, accountId) {
 }
 
 export async function reopen(issueKey, claimId) {
-  const state = await getState(issueKey);
-  const f = state?.findings.find((x) => x.claimId === claimId);
-  if (f) delete f.decision;
+  const { state } = await freshState(issueKey);
+  const f = state.findings.find((x) => x.claimId === claimId);
+  if (!f) throw new Error('Finding not found; re-run the check.');
+  delete f.decision;
   await kvs.set(`finding:${issueKey}`, state);
   await setIssueProperty(issueKey, state);
   return issueView(issueKey);
@@ -252,7 +263,12 @@ export async function registerView() {
     .sort((a, b) => b.total.arr - a.total.arr);
   const openIds = [...new Set(items.flatMap((s) => s.findings.filter(isOpen).map((f) => f.claimId)))];
   const usedToday = (await kvs.get(`usage:${new Date().toISOString().slice(0, 10)}`)) || 0;
-  return { claims, customers: admin ? customers : [], isAdmin: admin, items, atRisk: exposure(openIds, claims, customers), usedToday, limit: DAILY_CHECK_LIMIT };
+  const atRisk = exposure(openIds, claims, customers);
+  if (admin) return { claims, customers, isAdmin: true, items, atRisk, usedToday, limit: DAILY_CHECK_LIMIT };
+  // Non-admins see totals, not which customers signed what.
+  const totals = ({ customers: _hidden, ...rest }) => rest;
+  const redacted = items.map((s) => ({ ...s, total: totals(s.total), findings: s.findings.map((f) => ({ ...f, exposure: totals(f.exposure) })) }));
+  return { claims, customers: [], isAdmin: false, items: redacted, atRisk: totals(atRisk), usedToday, limit: DAILY_CHECK_LIMIT };
 }
 
 export async function listProjects() {
