@@ -64,6 +64,8 @@ Forge gives an app that is not a paid Marketplace app $1 of model use per hour, 
 
 Forge (UI Kit, issue context and issue panel, dashboard gadget, triggers, scheduled triggers, async events, KVS, workflow validator, Jira entity properties), Forge LLM (Claude Sonnet 5.5), Rovo agents and actions, `rovo:mcp`.
 
+No outside servers and no egress: `forge eligibility` reports the production version as eligible for the Runs on Atlassian program.
+
 ## Develop
 
 ```
