@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, { Box, Button, Inline, Link, Lozenge, SectionMessage, Spinner, Stack, Strong, Text, TextArea, User, xcss } from '@forge/react';
 import { invoke, view as jiraView } from '@forge/bridge';
+import { Objection } from './common.jsx';
 
 const money = (n) => `$${Math.round(n).toLocaleString('en-US')}`;
 const VERDICT = {
@@ -52,6 +53,7 @@ function Finding({ f, onDecide, onReopen, busy }) {
             <Text size="small">{new Date(f.decision.at).toLocaleString()}</Text>
             {f.decision.taskKey ? <Text size="small">Task <Link href={`/browse/${f.decision.taskKey}`}>{f.decision.taskKey}</Link></Text> : null}
             {f.decision.note ? <Text size="small">"{f.decision.note}"</Text> : null}
+            {f.decision.type === 'not_affected' ? <Text size="small" color="color.text.subtle">{`Looked at again by ${day(new Date(new Date(f.decision.at).getTime() + 90 * 86400000).toISOString())}, or sooner if more customers sign this promise`}</Text> : null}
             {f.decision.type === 'notify' && f.decision.noticeDays ? <Text size="small">{f.decision.sentAt ? `Notice sent ${day(f.decision.sentAt)}` : 'Notice not sent yet'}</Text> : null}
             <Button appearance="subtle" spacing="compact" onClick={() => onReopen(f.claimId)} isDisabled={busy}>Reopen</Button>
           </Inline>
@@ -190,6 +192,7 @@ function App() {
       ) : (
         <SectionMessage appearance="success" title="No promise affected"><Text>Checked against {view.claimCount} promises.</Text></SectionMessage>
       )}
+      {view.notice?.rollout ? <Objection s={{ issueKey: view.notice.parent, rollout: view.notice.rollout }} reload={load} /> : null}
       {checking ? null : <Rollout r={view.rollout} />}
       {checking ? null : (view.findings || []).map((f) => <Finding key={f.claimId} f={f} onDecide={decide} onReopen={reopen} busy={busy} />)}
       {!checking && (open.length || due.some((f) => f.decision.type === 'redesign')) ? <SafeVersion key={view.checkedAt} busy={busy} act={act} onApplied={applied} /> : null}
@@ -199,7 +202,7 @@ function App() {
           <Text size="small" color="color.text.subtle">{view.checkedAt ? `Checked ${new Date(view.checkedAt).toLocaleString()}` : ''}</Text>
           {view.stored && !checking ? <Text size="small" color="color.text.subtle">· Benar's recorded result for this exact sample text. Check again asks the model.</Text> : null}
         </Inline>
-        <Button appearance="subtle" onClick={recheck} isDisabled={busy}>Check again</Button>
+        {view.generated ? null : <Button appearance="subtle" onClick={recheck} isDisabled={busy}>Check again</Button>}
       </Inline>
     </Stack>
   );

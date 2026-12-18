@@ -1,4 +1,5 @@
 // Pure logic: no Forge imports, so it runs in unit tests and in the local benchmark.
+import { createHash } from 'node:crypto';
 
 export const MODEL = 'claude-sonnet-5-5';
 const RANK = { breaks: 3, at_risk: 2, unsure: 1 };
@@ -204,22 +205,32 @@ export function exposure(claimIds, claims, customers) {
 // ---------- rules: checks that need no model ----------
 const REGION = /\b(?:us|eu|europe|ap|asia|sa|southamerica|northamerica|ca|me|af|il|australia)-(?:gov-)?(?:north|south|east|west|central)[a-z]*-?\d\b|\b(?:east|west|north|south|central)(?:us|europe|asia)\d?\b/gi;
 export const regionsIn = (text) => [...new Set((String(text || '').match(REGION) || []).map((r) => r.toLowerCase()))];
-// What people write instead of the region id. ponytail: AWS names only; add other clouds' names when a team uses them.
-const PLACES = {
-  'us-east-1': 'N(?:orth(?:ern)?|\\.)? ?Virginia', 'us-east-2': 'Ohio', 'us-west-1': 'N(?:orth(?:ern)?|\\.)? ?California', 'us-west-2': 'Oregon',
-  'ca-central-1': 'Montr[eé]al', 'sa-east-1': 'S[aã]o Paulo', 'eu-central-1': 'Frankfurt', 'eu-central-2': 'Z[uü]rich', 'eu-west-1': 'Ireland|Dublin',
-  'eu-west-2': 'London', 'eu-west-3': 'Paris', 'eu-north-1': 'Stockholm', 'eu-south-1': 'Milan', 'ap-south-1': 'Mumbai', 'ap-southeast-1': 'Singapore',
-  'ap-southeast-2': 'Sydney', 'ap-southeast-3': 'Jakarta', 'ap-northeast-1': 'Tokyo', 'ap-northeast-2': 'Seoul', 'ap-east-1': 'Hong Kong',
-};
-const PLACE = Object.entries(PLACES).map(([id, re]) => [id, new RegExp(`\\b(?:${re})\\b`, 'i')]);
-// Every region a text names, as { id, said }: "Ohio" is us-east-2.
+// What people write instead of the region id. A place can hold a region of several clouds, so a mention of it is
+// allowed when any of them is: "Frankfurt" is fine for a promise that lists eu-central-1 or europe-west3.
+// ponytail: the big three clouds' best-known places; add a place when a team writes one we miss
+const PLACES = [
+  ['N(?:orth(?:ern)?|\\.)? ?Virginia', 'us-east-1 us-east4 eastus'], ['Ohio', 'us-east-2 us-east5'], ['N(?:orth(?:ern)?|\\.)? ?California', 'us-west-1 westus'],
+  ['Oregon', 'us-west-2 us-west1'], ['Iowa', 'us-central1 centralus'], ['South Carolina', 'us-east1'], ['Texas|Dallas', 'us-south1 southcentralus'],
+  ['Montr[eé]al', 'ca-central-1 northamerica-northeast1'], ['Toronto', 'northamerica-northeast2 canadacentral'],
+  ['S[aã]o Paulo', 'sa-east-1 southamerica-east1 brazilsouth'], ['Frankfurt', 'eu-central-1 europe-west3 germanywestcentral'],
+  ['Z[uü]rich', 'eu-central-2 europe-west6 switzerlandnorth'], ['Ireland|Dublin', 'eu-west-1 northeurope'],
+  ['Netherlands|Amsterdam|Eemshaven', 'europe-west4 westeurope'], ['Belgium', 'europe-west1'], ['London', 'eu-west-2 europe-west2 uksouth'],
+  ['Paris', 'eu-west-3 europe-west9 francecentral'], ['Stockholm', 'eu-north-1 swedencentral'], ['Finland|Hamina', 'europe-north1'],
+  ['Milan', 'eu-south-1 europe-west8 italynorth'], ['Madrid|Spain', 'eu-south-2 europe-southwest1 spaincentral'], ['Warsaw', 'europe-central2 polandcentral'],
+  ['Mumbai', 'ap-south-1 asia-south1 westindia'], ['Singapore', 'ap-southeast-1 asia-southeast1 southeastasia'],
+  ['Sydney', 'ap-southeast-2 australia-southeast1 australiaeast'], ['Melbourne', 'ap-southeast-4 australia-southeast2 australiasoutheast'],
+  ['Jakarta', 'ap-southeast-3 asia-southeast2 indonesiacentral'], ['Tokyo', 'ap-northeast-1 asia-northeast1 japaneast'],
+  ['Osaka', 'ap-northeast-3 asia-northeast2 japanwest'], ['Seoul', 'ap-northeast-2 asia-northeast3 koreacentral'],
+  ['Hong Kong', 'ap-east-1 asia-east2 eastasia'], ['Taiwan', 'asia-east1'],
+].map(([re, ids]) => [new RegExp(`\\b(?:${re})\\b`, 'i'), ids.split(' ')]);
+// Every region a text names, as { id, ids, said }: "Ohio" is us-east-2 (or GCP's us-east5).
 export const regionMentions = (text) => {
-  const ids = regionsIn(text).map((id) => ({ id, said: id }));
-  for (const [id, re] of PLACE) {
+  const found = regionsIn(text).map((id) => ({ id, ids: [id], said: id }));
+  for (const [re, ids] of PLACES) {
     const m = String(text || '').match(re);
-    if (m && !ids.some((x) => x.id === id)) ids.push({ id, said: `${m[0]} (${id})` });
+    if (m && !found.some((x) => ids.includes(x.id))) found.push({ id: ids[0], ids, said: `${m[0]} (${ids.join(', ')})` });
   }
-  return ids;
+  return found;
 };
 
 const PER_DAY = { hour: 1 / 24, day: 1, week: 7, month: 30, year: 365 };
@@ -235,7 +246,7 @@ const vendorsIn = (text) => [...new Set(String(text || '').match(VENDOR) || [])]
 // What a promise can state as a plain limit. A limit that names something specific can speak up on its own;
 // a number of days is too common in ordinary work items, so it only backs up a finding of the model.
 const LIMITS = [
-  { on: (c) => c.regions?.length, hits: (c, t) => regionMentions(t).filter((r) => !c.regions.includes(r.id)).map((r) => r.said), allows: (c) => c.regions.join(', ') },
+  { on: (c) => c.regions?.length, hits: (c, t) => regionMentions(t).filter((r) => !r.ids.some((id) => c.regions.includes(id))).map((r) => r.said), allows: (c) => c.regions.join(', ') },
   { on: (c) => c.vendors?.length, hits: (c, t) => vendorsIn(t).filter((v) => !c.vendors.some((x) => x.toLowerCase() === v.toLowerCase())), allows: (c) => c.vendors.join(', ') },
   { on: (c) => c.minTls, hits: (c, t) => tlsIn(t).filter((v) => tlsNumber(v) < Number(c.minTls)), allows: (c) => `TLS ${c.minTls} or higher` },
   { on: (c) => c.maxDays, hits: (c, t) => daysIn(t).filter((d) => d.days > c.maxDays).map((d) => d.text), onlyConfirms: true },
@@ -362,6 +373,30 @@ export function standing(claims, states) {
   const list = [...docs.values()].map((d) => ({ ...d, score: Math.round((100 * d.holds) / d.total) }));
   const holds = list.reduce((n, d) => n + d.holds, 0);
   return { documents: list.sort((x, y) => x.score - y.score), score: claims.length ? Math.round((100 * holds) / claims.length) : 100 };
+}
+
+// ---------- sealing the audit trail ----------
+// Each seal hashes the entries added since the previous seal together with that seal's hash, like a transparency log.
+// Changing or removing a sealed entry breaks every seal from there on, and an exported seal hash shows it.
+const canon = (v) => (Array.isArray(v) ? `[${v.map(canon).join(',')}]`
+  : v && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canon(v[k])}`).join(',')}}`
+    : JSON.stringify(v ?? null));
+export const sealHash = (prev, values) => createHash('sha256').update(`${prev || ''}\n${values.map(canon).join('\n')}`).digest('hex');
+
+// entries: [{ key, value }]; seals: oldest first.
+export function verifySeals(entries, seals) {
+  const sorted = [...entries].sort((a, b) => a.key.localeCompare(b.key));
+  let from = '';
+  let prev = '';
+  let covered = 0;
+  for (const s of seals) {
+    const part = sorted.filter((e) => e.key > from && e.key <= s.lastKey);
+    if (s.prev !== prev || part.length !== s.added || sealHash(prev, part.map((e) => e.value)) !== s.hash) return { ok: false, brokenAt: s.at, seals: seals.length };
+    covered += part.length;
+    from = s.lastKey;
+    prev = s.hash;
+  }
+  return { ok: true, seals: seals.length, covered, unsealed: sorted.length - covered, latest: seals[seals.length - 1] || null };
 }
 
 // ---------- CSV ----------

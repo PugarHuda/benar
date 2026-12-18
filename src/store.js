@@ -80,9 +80,10 @@ export async function requireIssue(issueKey, permission = 'BROWSE_PROJECTS') {
 // Status and summary of the work items the caller may see. Jira leaves out the rest, issue security included.
 export async function fetchIssues(keys, as = 'user') {
   const found = new Map();
-  for (let i = 0; i < keys.length; i += 100) {
-    const r = await jira(route`/rest/api/3/issue/bulkfetch`, { method: 'POST', body: JSON.stringify({ issueIdsOrKeys: keys.slice(i, i + 100), fields: ['summary', 'status'] }) }, as);
-    for (const x of r.issues || []) found.set(x.key, { id: x.id, summary: x.fields.summary, status: x.fields.status?.name, done: x.fields.status?.statusCategory?.key === 'done' });
+  // 100 work items a request, five requests at a time: a few thousand work items still load well within a resolver's time.
+  for (let i = 0; i < keys.length; i += 500) {
+    const pages = await Promise.all([0, 100, 200, 300, 400].filter((o) => i + o < keys.length).map((o) => jira(route`/rest/api/3/issue/bulkfetch`, { method: 'POST', body: JSON.stringify({ issueIdsOrKeys: keys.slice(i + o, i + o + 100), fields: ['summary', 'status'] }) }, as)));
+    for (const r of pages) for (const x of r.issues || []) found.set(x.key, { id: x.id, summary: x.fields.summary, status: x.fields.status?.name, done: x.fields.status?.statusCategory?.key === 'done' });
   }
   return found;
 }
@@ -162,7 +163,7 @@ export const isGenerated = async (issueKey) => Boolean(await kvs.get(`generated:
 
 export async function createLinkedTask(source, summary, blocks, owner) {
   const key = await createIssue(source.projectKey, summary, blocks, { labels: [GENERATED_LABEL], ...(owner ? { assignee: { id: owner } } : {}) });
-  await kvs.set(`generated:${key}`, true);
+  await kvs.set(`generated:${key}`, { parent: source.key });
   try {
     await jira(route`/rest/api/3/issueLink`, { method: 'POST', body: JSON.stringify({ type: { name: 'Relates' }, inwardIssue: { key }, outwardIssue: { key: source.key } }) }, 'user');
   } catch (e) {

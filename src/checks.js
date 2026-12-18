@@ -11,6 +11,7 @@ import { SAMPLE_CLAIMS } from './sample.js';
 import { SAMPLE_CHECKS } from './sample-checks.js';
 
 export const OVERDUE_DAYS = 3;
+export const REVIEW_DAYS = 90; // a "not affected" decision is looked at again after this long
 
 // ---------- the model ----------
 // Forge allows an app that is not a paid Marketplace app $1 of model use per hour, shared by every site that installed it.
@@ -200,7 +201,22 @@ async function saveDecisionState(state) {
 // The panel and Rovo only need totals; customer names stay on the admin-only Benar page.
 export const hideNames = ({ customers: _hidden, ...rest }) => rest;
 
+// A task Benar made is never held. On a customer notice task, admins record objections where the replies arrive.
+async function generatedView(issueKey, saved) {
+  const base = { issueKey, generated: true, findings: [], shipping: {}, note: 'Benar made this task. It is never held.' };
+  // Tasks made before the parent was stored: the work item it is linked to.
+  const links = saved ? [saved] : ((await jira(route`/rest/api/3/issue/${issueKey}?fields=issuelinks`, {}, 'app').catch(() => null))?.fields?.issuelinks || [])
+    .map((l) => (l.outwardIssue || l.inwardIssue)?.key).filter(Boolean);
+  const [claims, customers, admin, ...states] = await Promise.all([listClaims(), listCustomers(), isAdmin(), ...links.map(getState)]);
+  const state = states.find((s) => s?.findings.some((f) => f.decision?.type === 'notify'));
+  if (!state) return base;
+  const parent = state.issueKey;
+  return { ...base, note: `Benar made this task for ${parent}. It is never held. If a customer objects to the notice, record it here: that customer leaves the rollout of ${parent} until a way forward is agreed.`, notice: { parent, rollout: admin ? rollout(state.findings, claims, customers) : null } };
+}
+
 export async function issueView(issueKey) {
+  const generated = await kvs.get(`generated:${issueKey}`);
+  if (generated) return generatedView(issueKey, generated.parent);
   const [state, claims, customers, issue] = await Promise.all([getState(issueKey), listClaims(), listCustomers(), readIssue(issueKey)]);
   // Never checked, or edited since: the old findings are about a text that is gone.
   if (!state || (state.hash && state.hash !== textHash(issue.text))) return { issueKey, pending: true, claimCount: claims.length };
@@ -239,7 +255,7 @@ export async function decide(issueKey, claimId, type, note, accountId) {
   }
   const exp = exposure([claimId], claims, customers);
   const at = new Date().toISOString();
-  const decision = { type, label: DECISIONS[type], note: String(note || '').slice(0, 2000), by: accountId, at, hash: state.hash, claimText: claim.text };
+  const decision = { type, label: DECISIONS[type], note: String(note || '').slice(0, 2000), by: accountId, at, hash: state.hash, claimText: claim.text, ...(type === 'not_affected' ? { signed: exp.count } : {}) };
   if (type === 'notify') {
     decision.noticeDays = exp.noticeDays;
     const plan = rollout([{ claimId, decision: { type: 'notify' } }], claims, customers);
@@ -359,6 +375,27 @@ export async function toggleObjection(issueKey, customerId, actor) {
   await putState(state);
   await audit({ actor, action: objected ? 'Customer objected to the change' : 'Customer objection settled', issueKey, detail: customer.name });
   return { objected };
+}
+
+// "Not affected" is a judgement about one moment. On unfinished work it is opened again after REVIEW_DAYS, or as soon as
+// more customers are bound by the promise than when it was made.
+export async function reviewDecisions(now = Date.now()) {
+  const [all, claims, customers] = await Promise.all([listStates(), listClaims(), listCustomers()]);
+  const issues = await fetchIssues(all.map((s) => s.issueKey), 'app');
+  for (const state of all) {
+    if (!state.hash || issues.get(state.issueKey)?.done !== false) continue;
+    const due = state.findings.filter((f) => f.decision?.type === 'not_affected'
+      && (now - new Date(f.decision.at).getTime() > REVIEW_DAYS * 86400000 || exposure([f.claimId], claims, customers).count > (f.decision.signed ?? Infinity)));
+    if (!due.length) continue;
+    for (const f of due) delete f.decision;
+    try {
+      await saveDecisionState(state);
+    } catch (e) {
+      console.warn('review skipped', state.issueKey, e.message); // edited meanwhile: its new check decides
+      continue;
+    }
+    for (const f of due) await audit({ actor: 'Benar', action: 'Not affected: due for review', issueKey: state.issueKey, detail: f.claimId, evidence: `"${f.changeQuote}"` });
+  }
 }
 
 // ---------- when a promise changes ----------

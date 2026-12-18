@@ -5,7 +5,8 @@ import { kvs } from '@forge/kvs';
 import * as checks from './checks.js';
 import * as register from './register.js';
 import { isOpen, statusLabel } from './check.js';
-import { requireAdmin, requireIssue, requireJiraUser, markPending, useCheckBudget, listClaims, listCustomers, getState, claimsVersion, audit, textHash } from './store.js';
+import { requireAdmin, requireIssue, requireJiraUser, markPending, useCheckBudget, listClaims, listCustomers, getState, claimsVersion, audit, textHash, jira } from './store.js';
+import { route } from '@forge/api';
 
 const queue = new Queue({ key: 'benar-checks' });
 const job = (body) => queue.push({ body });
@@ -93,6 +94,7 @@ admin('checkOpenWork', async (p) => {
 });
 admin('auditView', () => register.auditView());
 admin('auditCsv', () => register.auditCsv());
+admin('verifyAudit', () => register.verifyAudit());
 admin('runBenchmark', async (p) => {
   await kvs.set('bench:latest', { status: 'running', startedAt: new Date().toISOString() });
   await job({ type: 'benchmark', full: p.full === true && register.isDev() });
@@ -144,6 +146,11 @@ export async function onIssueEvent(event) {
   if (!created && !changed.includes('summary') && !changed.includes('description')) return;
   await markPending(key);
   await check(key, false, event.atlassianId);
+  // A subtask is part of its parent's plan: a new or renamed one means the parent is judged again.
+  if ((created || changed.includes('summary')) && event.issue.fields?.issuetype?.subtask !== false) {
+    const parent = (await jira(route`/rest/api/3/issue/${key}?fields=parent`).catch(() => null))?.fields?.parent?.key;
+    if (parent && (await getState(parent))) await check(parent);
+  }
 }
 
 // The workflow gate. Fails closed: if Benar cannot tell, the work item waits.
@@ -159,6 +166,9 @@ export async function validateGate(args) {
 export const onPageEvent = (event) => register.pageUpdated(event.content?.id);
 export async function daily() {
   await register.snapshot();
+  if (await register.endPromises()) await checks.dropRemovedPromises();
+  await register.sealAudit();
+  await checks.reviewDecisions();
   await register.weeklyDigest();
 }
 
@@ -227,7 +237,12 @@ export async function receiptAction(payload) {
   const r = /^R[A-Z0-9]{6,32}$/.test(id) ? await kvs.get(`receipt:${id}`) : null;
   if (!r) return { error: `No Benar check ${id || '(empty)'}.` };
   const current = r.claimsVersion === (await claimsVersion());
-  return { ...r, promises_changed_since: !current, note: current ? 'The promises have not changed since this check.' : 'Promises were added or reworded since this check. Check the change again before relying on it.' };
+  const now = String(payload.change || '').trim();
+  // Same normalisation as when it was checked, so only a real change of wording counts.
+  const same = now ? textHash(now.slice(0, 12000)) === r.textHash : undefined;
+  const notes = [current ? 'The promises have not changed since this check.' : 'Promises were added or reworded since this check. Check the change again before relying on it.'];
+  if (same === false) notes.push('The change as described now is not the text that was checked. Check it again.');
+  return { ...r, promises_changed_since: !current, same_change_as_checked: same, note: notes.join(' ') };
 }
 
 export async function workItemAction(payload) {
@@ -240,6 +255,7 @@ export async function workItemAction(payload) {
   }
   const view = await checks.issueView(key);
   if (view.pending) return { workItem: key, status: 'Not checked yet. Benar checks new and edited work items within a few minutes.' };
+  if (view.generated) return { workItem: key, status: view.note };
   return { workItem: key, checkedAt: view.checkedAt, status: statusLabel(view)[0], decisions_needed: view.findings.filter((f) => f.open).length, ...brief(view), waiting_for_customer_notice: view.shipping.waiting || undefined, earliest_ship_date: view.shipping.shipAfter?.slice(0, 10), rollout_in_steps: view.rollout || undefined };
 }
 

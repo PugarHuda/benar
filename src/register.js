@@ -1,10 +1,11 @@
 // The Benar page: register of promises and customers, imports, exports, questionnaires and sample data.
 import { getAppContext, route } from '@forge/api';
 import { kvs } from '@forge/kvs';
-import { CLAIMS_SCHEMA, ANSWERS_SCHEMA, CONFLICTS_SCHEMA, verifyConflicts, rollout, rolloutWithoutNames, exposure, isOpen, isHeld, isLive, statusLabel, impact, shipping, standing, claimStanding, customersFromCsv, toCsv, adfToText, norm } from './check.js';
+import { CLAIMS_SCHEMA, ANSWERS_SCHEMA, CONFLICTS_SCHEMA, verifyConflicts, rollout, rolloutWithoutNames, exposure, isOpen, isHeld, isLive, statusLabel, impact, shipping, standing, claimStanding, customersFromCsv, toCsv, adfToText, norm, sealHash, verifySeals } from './check.js';
 import { SAMPLE_CLAIMS, SAMPLE_CUSTOMERS, SAMPLE_ISSUES } from './sample.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
+import { CONTEXT_CASES } from './bench-context.js';
 import { askModel, withExposure, hideNames, runBenchmark, OVERDUE_DAYS } from './checks.js';
 import {
   DAILY_CHECK_LIMIT, entriesByPrefix, listClaims, listCustomers, listStates, listAudit, bumpClaimsVersion, usedToday, useCheckBudget,
@@ -25,8 +26,10 @@ export async function cleanClaim(input) {
   if (maxDays !== null && !(maxDays > 0 && maxDays <= 36500)) throw new Error('The longest allowed time must be a number of days.');
   const minTls = str('minTls', 4) || null;
   if (minTls && !/^1\.[0-3]$/.test(minTls)) throw new Error('The lowest TLS version must be 1.0, 1.1, 1.2 or 1.3.');
+  const until = str('until', 10) || null;
+  if (until && !/^\d{4}-\d{2}-\d{2}$/.test(until)) throw new Error('The end date must look like 2027-06-30.');
   const examples = input.examples ?? old?.examples;
-  const limits = { vendors: strings(input.vendors ?? old?.vendors, 60, 100), maxDays, minTls, examples: { hold: strings(examples?.hold, 5, 1000), pass: strings(examples?.pass, 5, 1000) } };
+  const limits = { until, vendors: strings(input.vendors ?? old?.vendors, 60, 100), maxDays, minTls, examples: { hold: strings(examples?.hold, 5, 1000), pass: strings(examples?.pass, 5, 1000) } };
   const claim = { ...old, ...limits, id: old?.id || newId('C'), text: str('text', 2000), source: str('source', 200), section: str('section', 100), topic: str('topic', 60), owner: str('owner', 200) || null, pageId: str('pageId', 40) || null, regions, keywords: old?.keywords || [], status: 'active' };
   if (!claim.text || !claim.source) throw new Error('A promise needs its text and the document it comes from.');
   return claim;
@@ -46,6 +49,19 @@ export async function deleteClaim(id, actor) {
   await kvs.delete(`claim:${id}`);
   await bumpClaimsVersion();
   await audit({ actor, action: 'Promise removed', promise: old.text, source: `${old.source} ${old.section}`.trim() });
+}
+
+// A promise with an end date (the contract ends, the addendum lapses) stops holding work the day after. It is kept
+// under ended: so the record of what was promised survives, and its findings go the same way as a removed promise's.
+export async function endPromises(day = today()) {
+  const ended = (await listClaims()).filter((c) => c.until && c.until < day);
+  for (const c of ended) {
+    await kvs.set(`ended:${c.id}`, { ...c, status: 'ended' });
+    await kvs.delete(`claim:${c.id}`);
+    await audit({ actor: 'Benar', action: 'Promise ended', promise: c.text, source: `${c.source} ${c.section}`.trim(), detail: `End date ${c.until}` });
+  }
+  if (ended.length) await bumpClaimsVersion();
+  return ended.length;
 }
 
 // ---------- page ----------
@@ -385,25 +401,50 @@ export async function weeklyDigest(now = new Date()) {
 }
 
 // ---------- audit export ----------
+const listSeals = async () => (await entriesByPrefix('seal:')).map((r) => r.value).sort((a, b) => a.at.localeCompare(b.at));
+
+// Seal the entries written since the last seal. Entries of the last five minutes wait for the next seal, so one written
+// a moment late never lands inside a range that is already sealed.
+// ponytail: daily and on request; two seals at the very same moment would fork the chain
+export async function sealAudit(now = Date.now()) {
+  const seals = await listSeals();
+  const last = seals[seals.length - 1];
+  const cutoff = `audit:${new Date(now - 5 * 60e3).toISOString()}`;
+  const fresh = (await entriesByPrefix('audit:')).filter((e) => e.key > (last?.lastKey || '') && e.key < cutoff).sort((a, b) => a.key.localeCompare(b.key));
+  if (!fresh.length) return;
+  const seal = { at: new Date(now).toISOString(), lastKey: fresh[fresh.length - 1].key, added: fresh.length, prev: last?.hash || '', hash: sealHash(last?.hash || '', fresh.map((e) => e.value)) };
+  await kvs.set(`seal:${seal.at}`, seal);
+}
+
+export async function verifyAudit() {
+  await sealAudit();
+  const [entries, seals] = await Promise.all([entriesByPrefix('audit:'), listSeals()]);
+  return { ...verifySeals(entries, seals), checkedAt: new Date().toISOString() };
+}
+
 export async function auditView() {
-  const entries = await listAudit();
-  return { total: entries.length, entries: entries.slice(0, 200) };
+  const [entries, seals] = await Promise.all([listAudit(), listSeals()]);
+  return { total: entries.length, entries: entries.slice(0, 200), seal: seals[seals.length - 1] || null };
 }
 
 export async function auditCsv() {
-  const entries = (await listAudit()).reverse();
-  return toCsv(['Time (UTC)', 'Who (Atlassian account ID)', 'Action', 'Work item', 'Promise', 'Source', 'Detail', 'Evidence'], entries.map((e) => [e.at, e.actor, e.action, e.issueKey, e.promise, e.source, e.detail, e.evidence]));
+  const [entries, seals] = await Promise.all([listAudit(), listSeals()]);
+  const rows = entries.reverse().map((e) => [e.at, e.actor, e.action, e.issueKey, e.promise, e.source, e.detail, e.evidence]);
+  const seal = seals[seals.length - 1];
+  if (seal) rows.push([seal.at, 'Benar', 'Audit trail sealed', '', '', '', `Entries up to ${seal.lastKey.slice(6, 30)}`, `sha256 ${seal.hash}`]);
+  return toCsv(['Time (UTC)', 'Who (Atlassian account ID)', 'Action', 'Work item', 'Promise', 'Source', 'Detail', 'Evidence'], rows);
 }
 
 // ---------- benchmark ----------
 // The full set costs most of the hourly model allowance that all sites with Benar share, so it runs in development only.
-// Everyone else tries 10 random cases next to the recorded result.
+// Everyone else tries 12 random cases next to the recorded result.
 export const isDev = () => getAppContext().environmentType === 'DEVELOPMENT';
 const pick = (cases, n) => [true, false].flatMap((hit) => cases.filter((c) => Boolean(c.hit.length) === hit).map((c) => [Math.random(), c]).sort((a, b) => a[0] - b[0]).slice(0, n).map(([, c]) => c));
 export async function benchmark(full) {
   const sample = await runBenchmark(full ? CASES : pick(CASES, 3), SAMPLE_CLAIMS, score);
   const real = await runBenchmark(full ? PUBLIC_CASES : pick(PUBLIC_CASES, 2), PUBLIC_CLAIMS, score);
-  await kvs.set('bench:latest', { ...sample, real, status: 'done' });
+  const context = await runBenchmark(full ? CONTEXT_CASES : pick(CONTEXT_CASES, 1), SAMPLE_CLAIMS, score);
+  await kvs.set('bench:latest', { ...sample, real, context, status: 'done' });
 }
 
 // ---------- sample data ----------

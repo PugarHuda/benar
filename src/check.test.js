@@ -247,10 +247,14 @@ test('rollout: unbound customers now, each bound customer when its own notice en
 
 test('regions named the way people say them', () => {
   assert.deepEqual(regionMentions('Move the bucket to Ohio, next to us-west-2.').map((r) => r.id).sort(), ['us-east-2', 'us-west-2']);
-  assert.equal(regionMentions('Run it in N. Virginia')[0].said, 'N. Virginia (us-east-1)');
+  assert.equal(regionMentions('Run it in N. Virginia')[0].said, 'N. Virginia (us-east-1, us-east4, eastus)');
+  // a place is allowed when any cloud's region there is allowed
+  const gcp = { id: 'G', text: 'Data stays in the EU.', regions: ['europe-west3', 'europe-west1'] };
+  assert.deepEqual(applyRules([], [gcp], 'Move the workers to Frankfurt'), []);
+  assert.equal(applyRules([], [gcp], 'Move the workers to Iowa')[0].claimId, 'G');
   assert.deepEqual(regionMentions('Fix the London office printer').map((r) => r.id), ['eu-west-2']);
   const eu = [{ id: 'C01', text: 'Data stays in the EU.', source: 'DPA', regions: ['eu-central-1', 'eu-west-1'] }];
-  assert.deepEqual(applyRules([], eu, 'Copy backups to Oregon')[0].rule, ['Oregon (us-west-2)']);
+  assert.deepEqual(applyRules([], eu, 'Copy backups to Oregon')[0].rule, ['Oregon (us-west-2, us-west1)']);
   assert.equal(applyRules([], eu, 'Move workers from Frankfurt to Dublin').length, 0);
 });
 

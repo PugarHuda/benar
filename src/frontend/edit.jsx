@@ -1,7 +1,7 @@
 // The tabs that change things: promises and customers.
 import React, { useEffect, useState } from 'react';
 import {
-  Box, Button, ButtonGroup, DynamicTable, FilePicker, Heading, Inline, Label, Link, Lozenge, SectionMessage, Select, Spinner, Stack, Text, TextArea, Textfield, User, UserPicker, xcss,
+  Box, Button, ButtonGroup, DatePicker, DynamicTable, FilePicker, Heading, Inline, Label, Link, Lozenge, SectionMessage, Select, Spinner, Stack, Text, TextArea, Textfield, User, UserPicker, xcss,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 import { cell, head, money, panel, useAct } from './common.jsx';
@@ -69,14 +69,14 @@ const lines = (t) => t.split('\n').map((r) => r.trim()).filter(Boolean);
 
 function EditPromise({ claim, close, reload, customers = [] }) {
   const [draft, setDraft] = useState({
-    ...claim, regions: (claim.regions || []).join(', '), vendors: (claim.vendors || []).join(', '), maxDays: String(claim.maxDays || ''), minTls: claim.minTls || '',
+    ...claim, regions: (claim.regions || []).join(', '), vendors: (claim.vendors || []).join(', '), maxDays: String(claim.maxDays || ''), minTls: claim.minTls || '', until: claim.until || '',
     hold: (claim.examples?.hold || []).join('\n'), pass: (claim.examples?.pass || []).join('\n'),
   });
   const { preview, start } = usePreview();
   const { busy, act, errorBox } = useAct();
   const set = (k) => (e) => setDraft((d) => ({ ...d, [k]: e.target.value }));
   const payload = () => ({ id: claim.id, text: draft.text, source: draft.source, section: draft.section, topic: draft.topic, owner: draft.owner,
-    regions: commas(draft.regions), vendors: commas(draft.vendors), maxDays: draft.maxDays.trim() || 0, minTls: draft.minTls.trim(), examples: { hold: lines(draft.hold), pass: lines(draft.pass) },
+    regions: commas(draft.regions), vendors: commas(draft.vendors), maxDays: draft.maxDays.trim() || 0, minTls: draft.minTls.trim(), until: draft.until, examples: { hold: lines(draft.hold), pass: lines(draft.pass) },
   });
   const reworded = draft.text.trim() !== claim.text;
 
@@ -101,6 +101,7 @@ function EditPromise({ claim, close, reload, customers = [] }) {
           <Stack><Label labelFor="edit-vendors">Approved vendors</Label><Textfield id="edit-vendors" placeholder="AWS, Mailgun" defaultValue={draft.vendors} onChange={set('vendors')} /></Stack>
           <Stack><Label labelFor="edit-days">Longest allowed, in days</Label><Textfield id="edit-days" placeholder="90" defaultValue={draft.maxDays} onChange={set('maxDays')} /></Stack>
           <Stack><Label labelFor="edit-tls">Lowest TLS version</Label><Textfield id="edit-tls" placeholder="1.2" defaultValue={draft.minTls} onChange={set('minTls')} /></Stack>
+          <Stack><Label labelFor="edit-until">Ends on (when the contract does)</Label><DatePicker id="edit-until" placeholder="No end date" defaultValue={draft.until} onChange={(v) => setDraft((d) => ({ ...d, until: v || '' }))} /></Stack>
         </Inline>
         <Heading size="xsmall">Examples, tried again whenever you preview (optional)</Heading>
         <Label labelFor="edit-hold">Work that must be held, one per line</Label>
@@ -219,6 +220,7 @@ export function Promises({ data, reload }) {
                 <Lozenge appearance={STANDING[c.standing].appearance}>{STANDING[c.standing].label}</Lozenge>
                 {c.status === 'revising' ? <Lozenge appearance="moved">Being revised</Lozenge> : null}
                 {c.drifted ? <Lozenge appearance="moved">No longer on its page</Lozenge> : null}
+                {c.until ? <Text size="small" color="color.text.subtle">{`Ends ${c.until}`}</Text> : null}
               </Stack>
             )),
             cell('k', String(c.signed)),

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Box, Heading, SectionMessage, Text, xcss } from '@forge/react';
+import { Box, Button, Heading, Inline, SectionMessage, Select, Stack, Text, xcss } from '@forge/react';
+import { invoke } from '@forge/bridge';
 
 export const money = (n) => `$${Math.round(n).toLocaleString('en-US')}`;
 export const panel = xcss({ borderColor: 'color.border', borderWidth: 'border.width', borderStyle: 'solid', borderRadius: 'border.radius', padding: 'space.200' });
@@ -23,3 +24,24 @@ export function Stat({ label, value, tone }) {
     </Box>
   );
 }
+
+// Admins record a customer that objected to the notice; it leaves the rollout until a way forward is agreed.
+export function Objection({ s, reload }) {
+  const [pick, setPick] = useState(null);
+  const { busy, act, errorBox } = useAct();
+  const r = s.rollout;
+  if (!r?.now?.ids) return null; // names and ids reach admins only
+  const objected = new Set(r.objected.ids);
+  const options = [...r.steps.flatMap((x) => x.ids.map((id, n) => ({ value: id, label: x.names[n] }))), ...r.objected.ids.map((id, n) => ({ value: id, label: `${r.objected.names[n]} (objected)` }))];
+  return (
+    <Stack space="space.050">
+      {errorBox}
+      {r.objected.count ? <Text size="small" color="color.text.danger">{`Objected: ${r.objected.names.join(', ')}`}</Text> : null}
+      <Inline space="space.050" alignBlock="center">
+        <Box xcss={xcss({ width: '200px' })}><Select inputId={`objection-${s.issueKey}`} placeholder="Customer" spacing="compact" options={options} onChange={setPick} /></Box>
+        <Button spacing="compact" isDisabled={busy || !pick} onClick={() => act(async () => { await invoke('toggleObjection', { issueKey: s.issueKey, customerId: pick.value }); await reload(); })}>{pick && objected.has(pick.value) ? 'Settled' : 'Objected'}</Button>
+      </Inline>
+    </Stack>
+  );
+}
+

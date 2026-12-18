@@ -1,23 +1,41 @@
-// Jira dashboard gadget: how many promises hold and which work items wait for a decision.
+// Jira dashboard gadget: how many promises hold and which work items wait for a decision, for one space or all.
 import React, { useEffect, useState } from 'react';
-import ForgeReconciler, { Inline, Link, Lozenge, SectionMessage, Spinner, Stack, Strong, Text } from '@forge/react';
-import { invoke } from '@forge/bridge';
+import ForgeReconciler, { Button, Inline, Label, Link, Lozenge, SectionMessage, Select, Spinner, Stack, Strong, Text, useProductContext } from '@forge/react';
+import { invoke, view } from '@forge/bridge';
 import { money } from './common.jsx';
 
+const spaceOf = (key) => key.split('-')[0];
+
+function Edit({ data, config }) {
+  const spaces = [...new Set(data.items.map((s) => spaceOf(s.issueKey)))].sort();
+  const options = [{ label: 'All spaces', value: '' }, ...spaces.map((k) => ({ label: k, value: k }))];
+  const [space, setSpace] = useState(options.find((o) => o.value === (config.space || '')) || options[0]);
+  return (
+    <Stack space="space.100">
+      <Label labelFor="gadget-space">Space</Label>
+      <Select inputId="gadget-space" options={options} value={space} onChange={setSpace} />
+      <Button appearance="primary" onClick={() => view.submit({ space: space.value })}>Save</Button>
+    </Stack>
+  );
+}
+
 function Gadget() {
+  const context = useProductContext();
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   useEffect(() => { invoke('registerView').then(setData).catch((e) => setError(e.message)); }, []);
   if (error) return <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>;
-  if (!data) return <Spinner label="Loading Benar" />;
+  if (!data || !context) return <Spinner label="Loading Benar" />;
+  const config = context.extension?.gadgetConfiguration || {};
+  if (context.extension?.entryPoint === 'edit') return <Edit data={data} config={config} />;
   if (!data.claims.length) return <Text>No promises recorded yet. Add them on the Benar page.</Text>;
-  const open = data.items.filter((s) => s.open);
+  const open = data.items.filter((s) => s.open && (!config.space || spaceOf(s.issueKey) === config.space));
   return (
     <Stack space="space.100">
       <Inline space="space.200" shouldWrap>
         <Text><Strong>{`${data.standing.score}%`}</Strong> of promises hold</Text>
-        <Text><Strong>{String(open.length)}</Strong> work items wait for a decision</Text>
-        <Text><Strong>{money(data.atRisk.arr)}</Strong> contract value at risk</Text>
+        <Text><Strong>{String(open.length)}</Strong>{` work items ${config.space ? `in ${config.space} ` : ''}wait for a decision`}</Text>
+        {config.space ? null : <Text><Strong>{money(data.atRisk.arr)}</Strong> contract value at risk</Text>}
       </Inline>
       {open.slice(0, 5).map((s) => (
         <Inline key={s.issueKey} space="space.100" alignBlock="center">

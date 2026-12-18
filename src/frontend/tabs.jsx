@@ -4,37 +4,18 @@ import {
   Box, Button, DynamicTable, EmptyState, FileCard, Heading, Inline, LineChart, Link, Lozenge, ProgressBar, SectionMessage, Select, Spinner, Stack, Strong, Text, TextArea, User, xcss,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
-import { cell, head, money, panel, useAct } from './common.jsx';
+import { Objection, cell, head, money, panel, useAct } from './common.jsx';
 
-// The full benchmark run on the Accuracy tab, recorded on the author's site: 4 of 34 and 2 of 14 findings were not in the labels.
+// The full benchmark run on the Accuracy tab, recorded on the author's site: 4 of 34, 2 of 14 and 1 of 7 findings were not in the labels.
 const R = {
-  at: '2026-12-18T04:21:15Z', model: 'claude-sonnet-5-5', falseAlarms: 'b03 (C03, C09, C05), b22 (C11), q12 (P10, P09)',
+  at: '2026-12-18T04:21:15Z', model: 'claude-sonnet-5-5', falseAlarms: 'b03 (C03, C09, C05), b22 (C11), q12 (P10, P09), k06 (C08)',
   sample: { benar: { precision: 30 / 34, recall: 1, caught: 30, breaking: 30, held: 0, harmless: 30 }, keywords: { precision: 18 / 82, recall: 0.6, caught: 18, breaking: 30, held: 17, harmless: 30 } },
   real: { benar: { precision: 12 / 14, recall: 1, caught: 12, breaking: 12, held: 0, harmless: 12 }, keywords: { precision: 7 / 25, recall: 7 / 12, caught: 7, breaking: 12, held: 7, harmless: 12 } },
+  context: { at: '2026-12-18T10:27:12Z', benar: { precision: 6 / 7, recall: 1, caught: 6, breaking: 6, held: 0, harmless: 6 }, keywords: { precision: 4 / 21, recall: 4 / 6, caught: 4, breaking: 6, held: 3, harmless: 6 } },
 };
 
 const IMPACT = { major: 'removed', minor: 'moved', patch: 'success' };
 const percent = (n) => `${Math.round(n * 100)}%`;
-
-// Admins record a customer that objected to the notice; it leaves the rollout until a way forward is agreed.
-function Objection({ s, reload }) {
-  const [pick, setPick] = useState(null);
-  const { busy, act, errorBox } = useAct();
-  const r = s.rollout;
-  if (!r?.now?.ids) return null; // names and ids reach admins only
-  const objected = new Set(r.objected.ids);
-  const options = [...r.steps.flatMap((x) => x.ids.map((id, n) => ({ value: id, label: x.names[n] }))), ...r.objected.ids.map((id, n) => ({ value: id, label: `${r.objected.names[n]} (objected)` }))];
-  return (
-    <Stack space="space.050">
-      {errorBox}
-      {r.objected.count ? <Text size="small" color="color.text.danger">{`Objected: ${r.objected.names.join(', ')}`}</Text> : null}
-      <Inline space="space.050" alignBlock="center">
-        <Box xcss={xcss({ width: '200px' })}><Select inputId={`objection-${s.issueKey}`} placeholder="Customer" spacing="compact" options={options} onChange={setPick} /></Box>
-        <Button spacing="compact" isDisabled={busy || !pick} onClick={() => act(async () => { await invoke('toggleObjection', { issueKey: s.issueKey, customerId: pick.value }); await reload(); })}>{pick && objected.has(pick.value) ? 'Settled' : 'Objected'}</Button>
-      </Inline>
-    </Stack>
-  );
-}
 
 function Decision({ s, reload }) {
   if (s.open) {
@@ -204,6 +185,25 @@ export function Questionnaire({ data }) {
   );
 }
 
+// Benar seals the trail every day: a hash over the new entries and the previous seal. Keep a seal hash, and any later
+// change to what it covers shows up here.
+function Seal({ seal }) {
+  const [result, setResult] = useState(null);
+  const { busy, act, errorBox } = useAct();
+  return (
+    <Stack space="space.100">
+      {errorBox}
+      <Inline space="space.100" alignBlock="center" shouldWrap>
+        <Button isDisabled={busy} onClick={() => act(async () => setResult(await invoke('verifyAudit')))}>{busy ? 'Verifying…' : 'Seal and verify'}</Button>
+        {result ? (result.ok
+          ? <Lozenge appearance="success">{`Intact: ${result.covered} entries in ${result.seals} ${result.seals === 1 ? 'seal' : 'seals'}`}</Lozenge>
+          : <Lozenge appearance="removed" isBold>{`Changed after the seal of ${new Date(result.brokenAt).toLocaleString()}`}</Lozenge>) : null}
+      </Inline>
+      {(result?.latest || seal) ? <Text size="small" color="color.text.subtle">{`Latest seal ${new Date((result?.latest || seal).at).toLocaleString()}: sha256 ${(result?.latest || seal).hash}. Keep this hash; the CSV ends with it.`}</Text> : null}
+    </Stack>
+  );
+}
+
 export function Audit({ data }) {
   const [log, setLog] = useState(null);
   const { act, errorBox } = useAct();
@@ -214,6 +214,7 @@ export function Audit({ data }) {
     <Stack space="space.200">
       <Text>Every finding, decision, customer notice and change to a promise: who, when, and the words that led to it. Benar only adds entries; it never edits or removes them.</Text>
       {errorBox}
+      <Seal seal={log.seal} />
       <FileCard fileName={`benar-audit-${new Date().toISOString().slice(0, 10)}.csv`} fileType="text/csv" onDownload={async () => new Blob([`﻿${await invoke('auditCsv')}`], { type: 'text/csv' })} />
       <DynamicTable
         rowsPerPage={20}
@@ -247,22 +248,23 @@ export function Accuracy({ data, reload }) {
   }, [running]);
   const row = (name, s) => ({ key: name, cells: [cell('n', name), cell('p', percent(s.precision)), cell('r', percent(s.recall)), cell('c', `${s.caught} of ${s.breaking}`), cell('h', `${s.held} of ${s.harmless}`)] });
   const run = (full) => act(async () => { await invoke('runBenchmark', { full }); await reload(); });
-  const both = (k) => b.benar[k] + b.real.benar[k];
-  const live = b?.benar && b.real ? { of: b.of + b.real.of, failed: b.failed.length + b.real.failed.length, caught: both('caught'), breaking: both('breaking'), held: both('held'), harmless: both('harmless') } : null;
+  const sets = b?.benar && b.real ? [b, b.real, ...(b.context ? [b.context] : [])] : [];
+  const both = (k) => sets.reduce((n, x) => n + x.benar[k], 0);
+  const live = sets.length ? { of: sets.reduce((n, x) => n + x.of, 0), failed: sets.reduce((n, x) => n + x.failed.length, 0), caught: both('caught'), breaking: both('breaking'), held: both('held'), harmless: both('harmless') } : null;
   return (
     <Stack space="space.200">
       <Text>Planned changes with known answers. Half affect a promise; half are harmless, and half of those are in the same area as one. The labels were written before the model first ran.</Text>
-      <Text>Set 1: 60 changes against the 18 sample promises. Set 2: 24 invented changes against 12 real promises, copied from the public policies of 37signals (CC BY 4.0).</Text>
+      <Text>Set 1: 60 changes against the 18 sample promises. Set 2: 24 invented changes against 12 real promises, copied from the public policies of 37signals (CC BY 4.0). Set 3: 12 changes whose plan is spread over comments and subtasks, or written in Indonesian.</Text>
       {errorBox}
-      <DynamicTable head={head('Method', 'Precision', 'Recall', 'Risky changes caught', 'Harmless changes held up')} rows={[row('Set 1: Benar', R.sample.benar), row('Set 1: keyword search', R.sample.keywords), row('Set 2: Benar', R.real.benar), row('Set 2: keyword search', R.real.keywords)]} />
-      <Text size="small" color="color.text.subtle">{`Recorded on ${new Date(R.at).toLocaleDateString()} with ${R.model}, 84 of 84 cases. Missed: none. False alarms: ${R.falseAlarms}.`}</Text>
+      <DynamicTable head={head('Method', 'Precision', 'Recall', 'Risky changes caught', 'Harmless changes held up')} rows={[row('Set 1: Benar', R.sample.benar), row('Set 1: keyword search', R.sample.keywords), row('Set 2: Benar', R.real.benar), row('Set 2: keyword search', R.real.keywords), row('Set 3: Benar', R.context.benar), row('Set 3: keyword search', R.context.keywords)]} />
+      <Text size="small" color="color.text.subtle">{`Recorded on ${new Date(R.at).toLocaleDateString()} with ${R.model}, 96 of 96 cases. Missed: none. False alarms: ${R.falseAlarms}.`}</Text>
       {data.isAdmin ? (
         <Stack space="space.150">
           <Heading size="small">Try it live</Heading>
           {live ? <Text>{`${live.of} random cases on this site, ${new Date(b.at).toLocaleString()}: caught ${live.caught} of ${live.breaking} risky changes, held up ${live.held} of ${live.harmless} harmless ones.${live.failed ? ` No usable model answer for ${live.failed}; in Jira such a work item stays blocked until it is checked again.` : ''}`}</Text> : null}
           <Inline space="space.100" alignBlock="center">
-            <Button isDisabled={busy || running} onClick={() => run(false)}>Try 10 random cases</Button>
-            {data.dev ? <Button appearance="subtle" isDisabled={busy || running} onClick={() => run(true)}>Run all 84 (development only)</Button> : null}
+            <Button isDisabled={busy || running} onClick={() => run(false)}>Try 12 random cases</Button>
+            {data.dev ? <Button appearance="subtle" isDisabled={busy || running} onClick={() => run(true)}>Run all 96 (development only)</Button> : null}
             {running ? <Spinner size="small" /> : null}
           </Inline>
           <Text size="small" color="color.text.subtle">Forge limits how much AI an app can use per hour, shared by every site that has it installed. A full run would use most of that.</Text>

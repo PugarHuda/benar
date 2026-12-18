@@ -35,6 +35,9 @@ modules:
       title: Benar promises
       description: How many promises to customers hold, and which work items wait for a decision.
       thumbnail: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+      edit:
+        resource: gadget
+        render: native
   jira:workflowValidator:
     - key: benar-gate
       name: Benar promise gate
@@ -185,13 +188,18 @@ modules:
       actionVerb: GET
       description: Looks up an earlier check of a planned change by its receipt id,
         such as one quoted in a pull request. Returns the exact text that was checked,
-        when and by whom, the verdict, and whether the promises changed since.
+        when and by whom, the verdict, whether the promises changed since, and whether a given text is the one checked.
       inputs:
         receipt:
           title: Receipt id
           type: string
           required: true
           description: The receipt id from check-planned-change, for example R1A2B3C4D5.
+        change:
+          title: Change as described now
+          type: string
+          required: false
+          description: The planned change as the pull request describes it now. Optional.
   function:
     - key: gate
       handler: index.validateGate
