@@ -238,8 +238,8 @@ export async function receiptAction(payload) {
   if (!r) return { error: `No Benar check ${id || '(empty)'}.` };
   const current = r.claimsVersion === (await claimsVersion());
   const now = String(payload.change || '').trim();
-  // Same normalisation as when it was checked, so only a real change of wording counts.
-  const same = now ? textHash(now.slice(0, 12000)) === r.textHash : undefined;
+  // The full text, trimmed and cut as when it was checked: a short hash could be matched on purpose.
+  const same = now ? now.slice(0, 12000) === r.change : undefined;
   const notes = [current ? 'The promises have not changed since this check.' : 'Promises were added or reworded since this check. Check the change again before relying on it.'];
   if (same === false) notes.push('The change as described now is not the text that was checked. Check it again.');
   return { ...r, promises_changed_since: !current, same_change_as_checked: same, note: notes.join(' ') };
