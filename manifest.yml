@@ -78,7 +78,7 @@ modules:
     - key: benar-standing
       resource: macro
       resolver:
-        function: resolver
+        function: macro-resolver
       render: native
       title: Benar promise status
       description: Shows whether planned work conflicts with the promises in a document.
@@ -180,6 +180,8 @@ modules:
   function:
     - key: resolver
       handler: index.handler
+    - key: macro-resolver
+      handler: index.macroHandler
     - key: issue-status
       handler: index.issueStatus
     - key: on-issue-event

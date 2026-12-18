@@ -6,7 +6,7 @@ import { SAMPLE_CLAIMS, SAMPLE_CUSTOMERS, SAMPLE_ISSUES } from './sample.js';
 import { CASES, score } from './bench.js';
 import { askModel, withExposure, hideNames, runBenchmark, OVERDUE_DAYS } from './checks.js';
 import {
-  GENERATED_LABEL, DAILY_CHECK_LIMIT, entriesByPrefix, listClaims, listCustomers, listStates, listAudit, bumpClaimsVersion, usedToday, useCheckBudget,
+  DAILY_CHECK_LIMIT, entriesByPrefix, listClaims, listCustomers, listStates, listAudit, bumpClaimsVersion, usedToday, useCheckBudget,
   today, newId, audit, jira, confluence, isAdmin, fetchIssues, createIssue, para,
 } from './store.js';
 
@@ -110,7 +110,7 @@ export async function listProjects() {
 // Work that existed before Benar was installed has never been checked.
 export async function openWorkIn(projectKey) {
   if (!/^[A-Z][A-Z0-9_]+$/.test(String(projectKey))) throw new Error('Pick a space.');
-  const jql = `project = "${projectKey}" AND statusCategory != Done AND (labels IS EMPTY OR labels != "${GENERATED_LABEL}") ORDER BY updated DESC`;
+  const jql = `project = "${projectKey}" AND statusCategory != Done ORDER BY updated DESC`;
   const r = await jira(route`/rest/api/3/search/jql`, { method: 'POST', body: JSON.stringify({ jql, fields: ['summary'], maxResults: 50 }) }, 'user');
   return (r.issues || []).map((i) => i.key);
 }
@@ -178,16 +178,17 @@ export async function pageUpdated(pageId) {
 }
 
 // What a Confluence reader sees. No work item keys, no customers: the page may be public.
+export const documentSources = async () => [...new Set((await listClaims()).map((c) => c.source))];
+
 export async function documentStatus(source) {
   const [claims, all] = await Promise.all([listClaims(), listStates()]);
-  const sources = [...new Set(claims.map((c) => c.source))];
   const mine = claims.filter((c) => c.source === source);
-  if (!mine.length) return { sources, found: false };
+  if (!mine.length) return { found: false };
   const states = all.filter((s) => s.findings.some((f) => mine.some((c) => c.id === f.claimId)));
   const issues = await fetchIssues(states.map((s) => s.issueKey), 'app');
   const live = states.filter((s) => issues.has(s.issueKey) && (!issues.get(s.issueKey).done || s.findings.some(isOpen)));
   const last = all.map((s) => s.checkedAt).sort().pop() || null;
-  return { sources, found: true, source, lastCheckedAt: last, promises: mine.map((c) => ({ id: c.id, text: c.text, section: c.section, topic: c.topic, standing: claimStanding(c.id, live) })) };
+  return { found: true, source, lastCheckedAt: last, promises: mine.map((c) => ({ id: c.id, text: c.text, section: c.section, topic: c.topic, standing: claimStanding(c.id, live) })) };
 }
 
 // ---------- customer security questionnaires ----------

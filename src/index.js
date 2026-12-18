@@ -4,7 +4,7 @@ import { kvs } from '@forge/kvs';
 import * as checks from './checks.js';
 import * as register from './register.js';
 import { isOpen, statusLabel } from './check.js';
-import { requireAdmin, requireIssue, markPending, useCheckBudget, listClaims, listCustomers, getState } from './store.js';
+import { requireAdmin, requireIssue, requireJiraUser, markPending, useCheckBudget, listClaims, listCustomers, getState } from './store.js';
 
 const queue = new Queue({ key: 'benar-checks' });
 const job = (body) => queue.push({ body });
@@ -33,7 +33,6 @@ resolver.define('reopen', async ({ payload, context }) => {
 resolver.define('registerView', () => register.registerView());
 resolver.define('listProjects', () => register.listProjects());
 resolver.define('answerQuestionnaire', ({ payload }) => register.answerQuestionnaire(payload.text));
-resolver.define('documentStatus', ({ payload }) => register.documentStatus(payload.source));
 
 // Everything that changes the register, shows customers or spends many checks is for Jira admins.
 const admin = (name, fn) => resolver.define(name, async ({ payload, context }) => {
@@ -86,6 +85,19 @@ admin('removeSample', async (_p, actor) => {
 });
 
 export const handler = resolver.getDefinitions();
+
+// ---------- Confluence macro ----------
+// Its own resolver: page readers may have no Jira access, so they reach one document only, the one saved in the macro.
+const macro = new Resolver();
+macro.define('documentStatus', ({ context }) => {
+  const source = context.extension?.config?.source;
+  return register.documentStatus(source?.value || source);
+});
+macro.define('documentSources', async () => {
+  await requireJiraUser();
+  return register.documentSources();
+});
+export const macroHandler = macro.getDefinitions();
 
 // The label next to the always-visible Benar section on a work item.
 export async function issueStatus({ extension }) {

@@ -4,7 +4,7 @@ import { kvs, WhereConditions } from '@forge/kvs';
 import { createHash, randomUUID } from 'node:crypto';
 import { adfToText, gateProperty } from './check.js';
 
-export const GENERATED_LABEL = 'benar-generated';
+const GENERATED_LABEL = 'benar-generated'; // for people to filter on; anyone can add a label, so code never trusts it
 export const DAILY_CHECK_LIMIT = 300; // ponytail: per-site cost guard on Forge LLM calls; raise or move to settings if real teams hit it
 
 // ---------- storage ----------
@@ -67,6 +67,9 @@ async function userHas(permission, issueKey) {
   return Boolean(r.permissions?.[permission]?.havePermission);
 }
 export const isAdmin = () => userHas('ADMINISTER');
+export async function requireJiraUser() {
+  if (!(await userHas('BROWSE_PROJECTS'))) throw new Error('You need access to Jira to choose a document.');
+}
 export async function requireAdmin() {
   if (!(await isAdmin())) throw new Error('Only Jira admins can change promises, customers and sample data.');
 }
@@ -86,11 +89,10 @@ export async function fetchIssues(keys, as = 'user') {
 
 // ---------- work items ----------
 export async function readIssue(issueKey) {
-  const i = await jira(route`/rest/api/3/issue/${issueKey}?fields=summary,description,labels,project,duedate`);
+  const i = await jira(route`/rest/api/3/issue/${issueKey}?fields=summary,description,project,duedate`);
   return {
     key: i.key,
     projectKey: i.fields.project.key,
-    labels: i.fields.labels || [],
     duedate: i.fields.duedate || null,
     summary: i.fields.summary || '',
     text: `${i.fields.summary || ''}\n\n${adfToText(i.fields.description)}`.trim(),
@@ -124,8 +126,12 @@ export async function createIssue(projectKey, summary, blocks, extra = {}) {
   }
 }
 
+// Tasks Benar made itself are never held, even after someone edits the draft notice in them.
+export const isGenerated = async (issueKey) => Boolean(await kvs.get(`generated:${issueKey}`));
+
 export async function createLinkedTask(source, summary, blocks, owner) {
   const key = await createIssue(source.projectKey, summary, blocks, { labels: [GENERATED_LABEL], ...(owner ? { assignee: { id: owner } } : {}) });
+  await kvs.set(`generated:${key}`, true);
   try {
     await jira(route`/rest/api/3/issueLink`, { method: 'POST', body: JSON.stringify({ type: { name: 'Relates' }, inwardIssue: { key }, outwardIssue: { key: source.key } }) }, 'user');
   } catch (e) {

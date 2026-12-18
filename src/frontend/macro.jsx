@@ -11,7 +11,9 @@ const STANDING = {
 
 function Config() {
   const [sources, setSources] = useState(null);
-  useEffect(() => { invoke('documentStatus', { source: '' }).then((r) => setSources(r.sources)); }, []);
+  const [error, setError] = useState(null);
+  useEffect(() => { invoke('documentSources').then(setSources).catch((e) => setError(e.message)); }, []);
+  if (error) return <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>;
   if (!sources) return <Spinner label="Loading documents" />;
   return (
     <>
@@ -26,7 +28,7 @@ function App() {
   const source = config?.source?.value || config?.source;
   const [doc, setDoc] = useState(null);
   const [error, setError] = useState(null);
-  useEffect(() => { if (source) invoke('documentStatus', { source }).then(setDoc).catch((e) => setError(e.message)); }, [source]);
+  useEffect(() => { if (source) invoke('documentStatus').then(setDoc).catch((e) => setError(e.message)); }, [source]);
 
   if (error) return <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>;
   if (!source) return <SectionMessage appearance="information"><Text>Edit this macro and choose a document.</Text></SectionMessage>;

@@ -4,7 +4,7 @@ import { kvs } from '@forge/kvs';
 import { chat } from '@forge/llm';
 import { MODEL, buildMessages, parseReply, FINDINGS_SCHEMA, verifyFindings, exposure, isOpen, applyRules, shipping, addDays, impact, keywordBaseline } from './check.js';
 import {
-  GENERATED_LABEL, DAILY_CHECK_LIMIT, listClaims, listCustomers, listStates, getState, putState, claimsVersion, bumpClaimsVersion, textHash,
+  isGenerated, DAILY_CHECK_LIMIT, listClaims, listCustomers, listStates, getState, putState, claimsVersion, bumpClaimsVersion, textHash,
   useCheckBudget, audit, jira, isAdmin, fetchIssues, readIssue, markPending, setIssueProperty, createLinkedTask, para, newId,
 } from './store.js';
 
@@ -58,8 +58,8 @@ async function watchOwners(issueKey, findings, prev, claims) {
 }
 
 export async function checkIssue(issueKey, { force = false } = {}) {
+  if (await isGenerated(issueKey)) return setIssueProperty({ issueKey, findings: [] });
   const issue = await readIssue(issueKey);
-  if (issue.labels.includes(GENERATED_LABEL)) return setIssueProperty({ issueKey, findings: [] }); // Benar's own task: never held
   const claims = await listClaims();
   const prev = await getState(issueKey);
   const hash = textHash(issue.text);
