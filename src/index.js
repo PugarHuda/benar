@@ -1,10 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import Resolver from '@forge/resolver';
 import { Queue } from '@forge/events';
 import { kvs } from '@forge/kvs';
 import * as checks from './checks.js';
 import * as register from './register.js';
 import { isOpen, statusLabel } from './check.js';
-import { requireAdmin, requireIssue, requireJiraUser, markPending, useCheckBudget, listClaims, listCustomers, getState, claimsVersion, audit, newId, textHash } from './store.js';
+import { requireAdmin, requireIssue, requireJiraUser, markPending, useCheckBudget, listClaims, listCustomers, getState, claimsVersion, audit, textHash } from './store.js';
 
 const queue = new Queue({ key: 'benar-checks' });
 const job = (body) => queue.push({ body });
@@ -201,7 +202,7 @@ export async function checkChangeAction(payload, context) {
   if (!(await useCheckBudget())) return { error: 'Benar has reached its daily check limit on this site. Try again tomorrow.' };
   const { findings } = await checks.judge(text, claims);
   const result = brief(checks.withExposure(findings, claims, customers));
-  const receipt = newId('R');
+  const receipt = `R${randomUUID().replace(/-/g, '').slice(0, 24).toUpperCase()}`; // 96 random bits: not guessable
   const by = context?.principal?.accountId || null;
   await kvs.set(`receipt:${receipt}`, { receipt, at: new Date().toISOString(), by, change: text, textHash: textHash(text), claimsVersion: await claimsVersion(), ...result });
   await audit({ actor: by || 'Rovo or MCP', action: 'Planned change checked', detail: `Receipt ${receipt}: ${result.verdict}`, evidence: `"${text.slice(0, 300)}"` });
@@ -209,8 +210,13 @@ export async function checkChangeAction(payload, context) {
 }
 
 export async function receiptAction(payload) {
+  try {
+    await requireJiraUser();
+  } catch {
+    return { error: 'Only Jira users of this site can look up Benar checks.' };
+  }
   const id = String(payload.receipt || '').trim().replace(/^Benar check\s+/i, '').toUpperCase();
-  const r = /^R[A-Z0-9]{6,20}$/.test(id) ? await kvs.get(`receipt:${id}`) : null;
+  const r = /^R[A-Z0-9]{6,32}$/.test(id) ? await kvs.get(`receipt:${id}`) : null;
   if (!r) return { error: `No Benar check ${id || '(empty)'}.` };
   const current = r.claimsVersion === (await claimsVersion());
   return { ...r, promises_changed_since: !current, note: current ? 'The promises have not changed since this check.' : 'Promises were added or reworded since this check. Check the change again before relying on it.' };

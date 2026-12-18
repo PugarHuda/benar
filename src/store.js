@@ -116,7 +116,11 @@ export async function readComments(issueKey, since) {
 
 const putProperty = (issueKey, value) => jira(route`/rest/api/3/issue/${issueKey}/properties/benar`, { method: 'PUT', body: JSON.stringify(value) });
 // Text changed and a check is queued: the gate stays closed until that check completes.
-export const markPending = (issueKey) => putProperty(issueKey, { open: 0, pending: true });
+// The `queued:` key is Benar's own record of it: the gate reads that, never the property, which anyone who can edit may change.
+export const markPending = async (issueKey) => {
+  await kvs.set(`queued:${issueKey}`, true);
+  await putProperty(issueKey, { open: 0, pending: true });
+};
 export const setIssueProperty = (state) => putProperty(state.issueKey, gateProperty(state));
 
 export const adf = (blocks) => ({ type: 'doc', version: 1, content: blocks });

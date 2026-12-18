@@ -157,8 +157,9 @@ async function reportCleared(issueKey, cleared, claims, issue, actor) {
 // The workflow validator. It reads Benar's own record and the work item's text as they are now.
 export async function gate(issueKey) {
   if (await isGenerated(issueKey)) return { result: true };
-  const state = await getState(issueKey);
-  if (!state) return { result: true };
+  const [state, queued] = await Promise.all([getState(issueKey), kvs.get(`queued:${issueKey}`)]);
+  // No record at all: the work item predates Benar. Queued but not checked yet: it waits, like any unchecked edit.
+  if (!state) return queued ? gateVerdict({ hash: null, findings: [] }, null) : { result: true };
   return gateVerdict(state, textHash((await readIssue(issueKey)).text));
 }
 
