@@ -93,7 +93,7 @@ admin('checkOpenWork', async (p) => {
   return { queued: keys.length };
 });
 admin('auditView', () => register.auditView());
-admin('auditCsv', () => register.auditCsv());
+admin('auditCsv', (p) => register.auditCsv(p?.claimId));
 admin('verifyAudit', () => register.verifyAudit());
 admin('runBenchmark', async (p) => {
   // Safe-version and questionnaire sets: development only, results in the logs and bench:safe:* / bench:questions.

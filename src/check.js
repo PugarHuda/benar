@@ -41,7 +41,15 @@ export const FINDINGS_SCHEMA = list('findings', {
 }, ['claim_id', 'verdict', 'change_quote', 'claim_quote', 'why']);
 export const CLAIMS_SCHEMA = list('claims', { text: str('the promise, verbatim'), section: str('heading or clause number, if any'), topic: str('2-3 words') }, ['text']);
 export const ANSWERS_SCHEMA = list('answers', { question: str('the question'), claim_ids: { type: 'array', items: { type: 'string' } }, answer: str('short answer, empty when no promise answers it') }, ['question', 'claim_ids', 'answer']);
-export const EDITS_SCHEMA = list('edits', { find: str('words copied character for character from the work item, within one line'), replace: str('what to write instead') }, ['find', 'replace']);
+export const EDITS_SCHEMA = {
+  type: 'object',
+  properties: {
+    ...list('edits', { find: str('words copied character for character from the work item, within one line'), replace: str('what to write instead') }, ['find', 'replace']).properties,
+    goal_kept: { type: 'string', enum: ['fully', 'partly', 'no'], description: 'how much of the original goal the edited work item still reaches' },
+    gives_up: str('in one short sentence, what the original goal loses with these edits; empty when nothing'),
+  },
+  required: ['edits', 'goal_kept', 'gives_up'],
+};
 export const CONFLICTS_SCHEMA = list('conflicts', { a_id: str('id of one promise'), b_id: str('id of the other promise'), a_quote: str('decisive words copied from the first'), b_quote: str('decisive words copied from the second'), why: str('one sentence: a situation in which both cannot be kept') }, ['a_id', 'b_id', 'a_quote', 'b_quote', 'why']);
 
 // Throws when the reply is not what we asked for, so a broken reply never reads as "no findings".

@@ -110,11 +110,15 @@ function SafeVersion({ busy, act, onApplied }) {
   const apply = () => act(async () => { await invoke('applySuggestion'); setResult(null); onApplied(); });
   if (asking) return <Inline space="space.100" alignBlock="center"><Spinner size="small" /><Text>Writing a safe version and checking it against every promise…</Text></Inline>;
   if (!result) return <Inline><Button onClick={ask} isDisabled={busy}>Suggest a safe version</Button></Inline>;
-  if (!result.edits.length) return <SectionMessage appearance="information" title="No safe version found"><Text>The goal of this work item is what conflicts with the promise. Notify customers or revise the promise instead.</Text></SectionMessage>;
+  if (!result.edits.length) return <SectionMessage appearance="information" title="No safe version found"><Text>{result.givesUp ? `A version that keeps the promises would give up the goal itself: ${result.givesUp}` : 'The goal of this work item is what conflicts with the promise.'} Notify customers or revise the promise instead.</Text></SectionMessage>;
   return (
     <Box xcss={card}>
       <Stack space="space.100">
-        <Text weight="semibold">A safe version of this work item</Text>
+        <Inline space="space.100" alignBlock="center">
+          <Text weight="semibold">A safe version of this work item</Text>
+          <Lozenge appearance={result.goalKept === 'fully' ? 'success' : 'moved'}>{result.goalKept === 'fully' ? 'Goal kept' : 'Goal partly kept'}</Lozenge>
+        </Inline>
+        {result.givesUp ? <Text>{`What it gives up: ${result.givesUp}`}</Text> : null}
         {result.edits.map((e) => (
           <Stack key={e.find} space="space.050">
             <Text><Lozenge appearance="removed">Now</Lozenge> {e.find}</Text>

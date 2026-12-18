@@ -1,7 +1,7 @@
 // The tabs that change things: promises and customers.
 import React, { useEffect, useState } from 'react';
 import {
-  Box, Button, ButtonGroup, DatePicker, DynamicTable, FilePicker, Heading, Inline, Label, Link, Lozenge, SectionMessage, Select, Spinner, Stack, Text, TextArea, Textfield, User, UserPicker, xcss,
+  Box, Button, ButtonGroup, DatePicker, DynamicTable, FileCard, FilePicker, Heading, Inline, Label, Link, Lozenge, SectionMessage, Select, Spinner, Stack, Text, TextArea, Textfield, User, UserPicker, xcss,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 import { cell, head, money, panel, useAct } from './common.jsx';
@@ -195,11 +195,13 @@ function AddPromises({ reload }) {
 
 export function Promises({ data, reload }) {
   const [editing, setEditing] = useState(null);
+  const [evidence, setEvidence] = useState(null);
   const { busy, act, errorBox } = useAct();
   const claim = data.claims.find((c) => c.id === editing);
   const actions = (c) => (
     <ButtonGroup>
       <Button spacing="compact" isDisabled={busy} onClick={() => setEditing(c.id)}>Edit</Button>
+      <Button spacing="compact" isDisabled={busy} onClick={() => act(async () => setEvidence({ c, csv: await invoke('auditCsv', { claimId: c.id }) }))}>Evidence</Button>
       <Button appearance="subtle" spacing="compact" isDisabled={busy} onClick={() => act(async () => { await invoke('deleteClaim', { id: c.id }); await reload(); })}>Remove</Button>
     </ButtonGroup>
   );
@@ -207,6 +209,12 @@ export function Promises({ data, reload }) {
     <Stack space="space.300">
       {errorBox}
       {claim ? <EditPromise key={claim.id} claim={claim} close={() => setEditing(null)} reload={reload} customers={data.customers} /> : null}
+      {evidence ? (
+        <Stack space="space.050">
+          <FileCard fileName={`benar-evidence-${evidence.c.id}-${new Date().toISOString().slice(0, 10)}.csv`} fileType="text/csv" onDownload={() => new Blob([`\uFEFF${evidence.csv}`], { type: 'text/csv' })} />
+          <Text size="small" color="color.text.subtle">{`Evidence for ${evidence.c.source} ${evidence.c.section || ''}: every audit entry about this promise or about work that touched it, ending with the latest seal.`}</Text>
+        </Stack>
+      ) : null}
       <DynamicTable
         rowsPerPage={20}
         head={head('Promise', 'Source', 'Standing', 'Customers', 'Work held', 'Owner', '')}
@@ -221,6 +229,7 @@ export function Promises({ data, reload }) {
                 {c.status === 'revising' ? <Lozenge appearance="moved">Being revised</Lozenge> : null}
                 {c.drifted ? <Lozenge appearance="moved">No longer on its page</Lozenge> : null}
                 {c.until ? <Text size="small" color="color.text.subtle">{`Ends ${c.until}`}</Text> : null}
+                <Text size="small" color="color.text.subtle">{c.touched ? `Last touched by work ${new Date(c.touched).toLocaleDateString()}` : 'No work has touched it yet'}</Text>
               </Stack>
             )),
             cell('k', String(c.signed)),

@@ -95,8 +95,11 @@ export async function registerView() {
     .sort((a, b) => Number(b.open > 0) - Number(a.open > 0) || b.total.arr - a.total.arr);
   const live = states.filter((s) => isLive(s, issues.get(s.issueKey)));
   const openIds = [...new Set(live.flatMap((s) => s.findings.filter(isHeld).map((f) => f.claimId)))];
+  // The last time any work, finished or not, was found to touch each promise.
+  const touched = new Map();
+  for (const st of states) for (const f of st.findings) if (st.checkedAt > (touched.get(f.claimId) || '')) touched.set(f.claimId, st.checkedAt);
   return {
-    claims: claims.map((c) => ({ ...c, standing: claimStanding(c.id, live), cost: held.get(c.id) || { items: 0, days: 0 }, signed: exposure([c.id], claims, customers).count })),
+    claims: claims.map((c) => ({ ...c, standing: claimStanding(c.id, live), cost: held.get(c.id) || { items: 0, days: 0 }, signed: exposure([c.id], claims, customers).count, touched: touched.get(c.id) || null })),
     customers: admin ? customers : [],
     ended: ended.map((e) => ({ id: e.value.id, text: e.value.text, source: `${e.value.source} ${e.value.section || ''}`.trim(), until: e.value.until })).sort((a, b) => b.until.localeCompare(a.until)),
     isAdmin: admin,
@@ -436,9 +439,16 @@ export async function auditView() {
   return { total: entries.length, entries: entries.slice(0, 200), seal: seals[seals.length - 1] || null };
 }
 
-export async function auditCsv() {
-  const [entries, seals] = await Promise.all([listAudit(), listSeals()]);
+// With a promise id: the evidence for that one promise, every entry about it or about work that touched it.
+export async function auditCsv(claimId) {
+  const [all, seals, claims, states] = await Promise.all([listAudit(), listSeals(), claimId ? listClaims() : [], claimId ? listStates() : []]);
+  const claim = claims.find((c) => c.id === claimId);
+  if (claimId && !claim) throw new Error('That promise is no longer in the register.');
+  const work = new Set(states.filter((st) => st.findings.some((f) => f.claimId === claimId)).map((st) => st.issueKey));
+  const about = (e) => e.promise === claim.text || work.has(e.issueKey) || new RegExp(`\\b${claimId}\\b`).test(e.detail || '');
+  const entries = claim ? all.filter(about) : all;
   const rows = entries.reverse().map((e) => [e.at, e.actor, e.action, e.issueKey, e.promise, e.source, e.detail, e.evidence]);
+  if (claim) rows.unshift([new Date().toISOString(), 'Benar', 'Evidence for one promise', '', claim.text, `${claim.source} ${claim.section || ''}`.trim(), `Standing now: ${claimStanding(claimId, states)}. Work items that touched it: ${[...work].join(', ') || 'none'}`, 'The seal below covers the full audit trail; check it against the full CSV.']);
   const seal = seals[seals.length - 1];
   if (seal) rows.push([seal.at, 'Benar', 'Audit trail sealed', '', '', '', `Entries up to ${seal.lastKey.slice(6, 30)}`, `sha256 ${seal.hash}`]);
   return toCsv(['Time (UTC)', 'Who (Atlassian account ID)', 'Action', 'Work item', 'Promise', 'Source', 'Detail', 'Evidence'], rows);
@@ -452,7 +462,9 @@ const pick = (cases, n) => [true, false].flatMap((hit) => cases.filter((c) => Bo
 // Development only: does a questionnaire answer cite the right promises, and refuse when none applies?
 // One call for all questions, numbered, as a pasted questionnaire would be.
 export async function benchQuestions(cases, claims) {
-  const raw = await citeAnswers(cases.map((c, i) => `${i + 1}. ${c.text}`).join('\n'), claims);
+  // In pastes of 20, as a person would: one paste holds at most 8,000 characters and 40 answers.
+  const raw = [];
+  for (let i = 0; i < cases.length; i += 20) raw.push(...(await citeAnswers(cases.slice(i, i + 20).map((c, j) => `${j + 1}. ${c.text}`).join('\n'), claims)));
   const squash = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   // The model echoes each question; match on its words, by position only as a fallback.
   const find = (c, i) => raw.find((a) => squash(a.question).includes(squash(c.text).slice(0, 40))) || raw[i];
