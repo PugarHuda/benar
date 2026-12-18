@@ -10,7 +10,7 @@ export const head = (...names) => ({ cells: names.map((n, i) => cell(`h${i}`, n)
 export function useAct() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const act = async (fn) => { setBusy(true); setError(null); try { await fn(); } catch (e) { setError(e.message); } finally { setBusy(false); } };
+  const act = async (fn) => { setBusy(true); setError(null); try { await fn(); } catch (e) { setError(e.message.replace(/^There was an error invoking the function - /, '')); } finally { setBusy(false); } };
   return { busy, act, errorBox: error ? <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage> : null };
 }
 

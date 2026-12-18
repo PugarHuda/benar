@@ -134,7 +134,7 @@ function App() {
 
   const act = async (fn) => {
     setBusy(true); setError(null);
-    try { await fn(); } catch (e) { setError(e.message); } finally { setBusy(false); }
+    try { await fn(); } catch (e) { setError(e.message.replace(/^There was an error invoking the function - /, '')); } finally { setBusy(false); }
   };
   const recheck = () => act(async () => { setWaitingSince(new Date().toISOString()); await invoke('recheck'); });
   const decide = (claimId, type, note) => act(async () => setView(await invoke('decide', { claimId, type, note })));
