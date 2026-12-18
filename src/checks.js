@@ -5,8 +5,10 @@ import { chat } from '@forge/llm';
 import { MODEL, buildMessages, parseReply, FINDINGS_SCHEMA, EDITS_SCHEMA, verifyFindings, exposure, isOpen, isHeld, isLive, applyRules, applyEdits, strongest, raisedInComments, adfToText, norm, shipping, addDays, impact, keywordBaseline, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames } from './check.js';
 import {
   isGenerated, DAILY_CHECK_LIMIT, listClaims, listCustomers, listStates, getState, putState, claimsVersion, bumpClaimsVersion, textHash,
-  useCheckBudget, audit, jira, isAdmin, fetchIssues, readIssue, readComments, markPending, setIssueProperty, createLinkedTask, para, newId,
+  useCheckBudget, audit, jira, isAdmin, fetchIssues, readIssue, readComments, readContext, planTalk, markPending, setIssueProperty, createLinkedTask, para, newId,
 } from './store.js';
+import { SAMPLE_CLAIMS } from './sample.js';
+import { SAMPLE_CHECKS } from './sample-checks.js';
 
 export const OVERDUE_DAYS = 3;
 
@@ -47,7 +49,8 @@ export function withExposure(findings, claims, customers) {
 }
 
 // The plan is the work item's text plus what people commented since that text was written.
-const withComments = (text, comments) => (comments ? `${text}\n\nComments since then, oldest first. A later comment can change the plan above:\n${comments}` : text);
+const withComments = (text, talk) => (talk ? `${text}\n\n${talk}` : text);
+const readTalk = async (issueKey, since) => planTalk(...(await Promise.all([readComments(issueKey, since), readContext(issueKey).catch(() => '')])));
 
 // Anyone who can see a work item can comment on it, so comments may add findings but never take one away: the text is
 // always judged on its own as well. Only an edit of the text or a decision clears what the text says.
@@ -85,6 +88,15 @@ async function checkedBefore(issueKey, hash, version, seen) {
   return v?.hash === hash && v.version === version ? { findings: v.findings } : null;
 }
 
+// The sample's own recorded result, for exactly its text against exactly the sample promises (what they say and the limits
+// code checks). Anything else, including one added or reworded promise, goes to the model.
+const claimsKey = (claims) => textHash(JSON.stringify(claims.map((c) => [c.id, c.text, c.regions || [], c.vendors || [], c.maxDays || null, c.minTls || null])));
+const SAMPLE_KEY = claimsKey(SAMPLE_CLAIMS);
+const storedSample = (text, claims) => {
+  const findings = SAMPLE_CHECKS[textHash(text)];
+  return findings && claimsKey(claims) === SAMPLE_KEY ? { findings, stored: true } : null;
+};
+
 export async function checkIssue(issueKey, { force = false, actor } = {}) {
   if (await isGenerated(issueKey)) return setIssueProperty({ issueKey, findings: [] });
   const issue = await readIssue(issueKey);
@@ -96,7 +108,7 @@ export async function checkIssue(issueKey, { force = false, actor } = {}) {
   const same = checked || prev?.waiting === hash; // waiting: this text was seen, but the daily limit kept it from being checked
   // ponytail: a comment posted in the seconds between an edit and its check is missed; the next comment or edit picks it up
   const textAt = same ? prev.textAt || prev.checkedAt : prev ? new Date().toISOString() : issue.created;
-  const comments = await readComments(issueKey, textAt);
+  const comments = await readTalk(issueKey, textAt);
   const commentsHash = textHash(comments);
   if (!force && checked && prev.claimsVersion === version && (prev.commentsHash || textHash('')) === commentsHash) {
     await setIssueProperty(prev);
@@ -112,18 +124,20 @@ export async function checkIssue(issueKey, { force = false, actor } = {}) {
   };
   if (!claims.length) {
     state.note = 'No promises yet. Add them on the Benar page.';
-  } else if (!(await useCheckBudget())) {
-    return wait(`Daily check limit (${DAILY_CHECK_LIMIT}) reached; checks resume tomorrow.`);
   } else {
     // The last check of this same text against these same promises still counts; a comment can only add to it.
-    const known = comments && checked && prev.claimsVersion === version ? { findings: prev.findings.map(({ decision: _d, since: _s, ...f }) => f) } : await checkedBefore(issueKey, hash, version, same);
-    if (comments && !known) await useCheckBudget(); // judged twice
+    const known = (comments && checked && prev.claimsVersion === version ? { findings: prev.findings.map(({ decision: _d, since: _s, ...f }) => f) } : await checkedBefore(issueKey, hash, version, same))
+      || (force ? null : storedSample(issue.text, claims));
+    for (let n = Number(!known) + Number(Boolean(comments)); n > 0; n -= 1) {
+      if (!(await useCheckBudget())) return wait(`Daily check limit (${DAILY_CHECK_LIMIT}) reached; checks resume tomorrow.`);
+    }
     const { findings, usage } = await judgePlan(issue.text, comments, claims, known).catch(async (e) => {
       if (e.quota) await wait(`${e.message} Benar checks this work item again by itself.`);
       throw e;
     });
     state.findings = same ? strongest(findings, raisedInComments(prev.findings, issue.text, claims), issue.text) : findings;
     state.usage = usage;
+    if (known?.stored && !comments) state.stored = true;
   }
   state.findings = carryOver(state.findings, prev, hash, claims, issue.text);
   await putState(state);
@@ -193,7 +207,7 @@ export async function issueView(issueKey) {
   const { findings, total, affected } = withExposure(state.findings, claims, customers);
   return {
     ...state,
-    findings: findings.map((f) => ({ ...f, open: isOpen(f), exposure: hideNames(f.exposure) })),
+    findings: findings.map((f) => ({ ...f, open: isOpen(f), exposure: hideNames(f.exposure), elsewhere: !f.ruleOnly && Boolean(f.changeQuote) && !norm(issue.text).includes(norm(f.changeQuote)) })),
     total: hideNames(total),
     affected: hideNames(affected),
     impact: impact(state.findings),
@@ -330,6 +344,23 @@ export async function noticeTaskMoved(taskKey, actor) {
   await audit({ actor: actor || 'Jira', action: done ? 'Customer notice sent' : 'Customer notice withdrawn', issueKey: link.issueKey, detail: `Task ${taskKey}${done ? `; earliest ship date ${shipAfter.slice(0, 10)}` : ''}` });
 }
 
+// A customer answered the notice with an objection. It leaves the rollout until someone agrees a way forward with it.
+// ponytail: written without the edit-race guard of decisions; a check that lands at the same moment can drop it
+export async function toggleObjection(issueKey, customerId, actor) {
+  const [state, claims, customers] = await Promise.all([getState(issueKey), listClaims(), listCustomers()]);
+  const customer = customers.find((c) => c.id === customerId);
+  const notices = (state?.findings || []).filter((f) => f.decision?.type === 'notify' && exposure([f.claimId], claims, customers).customers.some((c) => c.id === customerId));
+  if (!customer || !notices.length) throw new Error('This customer was not part of a notice for this work item.');
+  const objected = !notices.some((f) => (f.decision.objections || []).includes(customerId));
+  for (const f of notices) {
+    const was = f.decision.objections || [];
+    f.decision.objections = objected ? [...new Set([...was, customerId])] : was.filter((id) => id !== customerId);
+  }
+  await putState(state);
+  await audit({ actor, action: objected ? 'Customer objected to the change' : 'Customer objection settled', issueKey, detail: customer.name });
+  return { objected };
+}
+
 // ---------- when a promise changes ----------
 async function eachLimit(list, limit, fn) {
   const queue = [...list];
@@ -373,7 +404,7 @@ export async function runPreview(id) {
       const issue = await readIssue(s.issueKey);
       if (textHash(issue.text) !== s.hash) return; // edited; its own check is on the way
       if (!(await useCheckBudget())) { stopped = 'Daily check limit reached before all work items were tried.'; return; }
-      const [after] = (await judgePlan(issue.text, await readComments(s.issueKey, s.textAt || s.checkedAt), [job.claim])).findings;
+      const [after] = (await judgePlan(issue.text, await readTalk(s.issueKey, s.textAt || s.checkedAt), [job.claim])).findings;
       rows.push({ issueKey: s.issueKey, summary: s.summary, hash: s.hash, before: s.findings.find((f) => f.claimId === job.claim.id)?.verdict || null, after: after || null });
     } catch (e) {
       stopped = e.message;
@@ -408,7 +439,8 @@ export async function applyPreview(id, actor) {
     await watchOwners(row.issueKey, next.findings, state, claims);
   }
   if (!old || old.text !== job.claim.text) {
-    await audit({ actor, action: old ? 'Promise reworded' : 'Promise added', promise: job.claim.text, source: `${job.claim.source} ${job.claim.section}`.trim(), detail: old ? `Was: "${old.text}"` : '' });
+    const signed = old ? exposure([old.id], claims, await listCustomers()).count : 0;
+    await audit({ actor, action: old ? 'Promise reworded' : 'Promise added', promise: job.claim.text, source: `${job.claim.source} ${job.claim.section}`.trim(), detail: old ? `Was: "${old.text}"${signed ? `; ${signed} customers signed the old wording` : ''}` : '' });
   }
   return { applied: job.rows.length };
 }

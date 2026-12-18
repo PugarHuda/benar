@@ -26,6 +26,15 @@ modules:
       render: native
       title: Benar
       icon: resource:icons;benar.svg
+  jira:dashboardGadget:
+    - key: benar-gadget
+      resource: gadget
+      resolver:
+        function: resolver
+      render: native
+      title: Benar promises
+      description: How many promises to customers hold, and which work items wait for a decision.
+      thumbnail: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
   jira:workflowValidator:
     - key: benar-gate
       name: Benar promise gate
@@ -221,6 +230,8 @@ resources:
     path: src/frontend/register.jsx
   - key: macro
     path: src/frontend/macro.jsx
+  - key: gadget
+    path: src/frontend/gadget.jsx
   - key: icons
     path: static/icons
   - key: agent

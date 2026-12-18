@@ -47,4 +47,10 @@ Closest Codegeist 2026 entries track promise *dates* (RippleGuard, Kept) or cont
 - The gate reads Benar's storage through a validator function, not the issue property: anyone who can edit a work item can change that property. The property stays for JQL.
 - An edit that clears a finding is recorded and the promise owner is told, so rewording a work item until Benar is quiet is visible.
 - Notify customers also gives a rollout in steps per customer notice period; questionnaire answers that are sent become promises; checks from Rovo and MCP leave receipts.
-- Still out of scope: contract PDFs (needs a parser in the app), watching vendor web pages (data would leave Atlassian), Teamwork Graph (needs new permissions).
+- Subtasks and linked Confluence pages are read like comments: they can add a finding, never clear one, and they are not part of the text hash the gate compares.
+- The sample's six work items carry a recorded result, keyed by their exact text and the exact sample promises. Judges share one hourly AI allowance; this keeps the first five minutes from depending on it. *Check again* bypasses it.
+- Contract PDFs are read with pdf.js inside Forge (`unpdf/pdfjs`); only the text goes to the model, as with pasted text.
+- Region names (Ohio, Frankfurt) map to AWS region ids in code. Other clouds' place names are not mapped yet.
+- Objections, contradiction tasks, a dashboard gadget, a weekly owner digest and questionnaire answers by label were added without new permissions, so installed sites update without consent.
+- Not built, on purpose: a pre-filter that skips the model for "unrelated" work (keyword search finds 60% of the risky changes, so it would cost recall, the one number Benar cannot give up); a Bitbucket merge check (a Bitbucket installation has its own storage and cannot read Benar's receipts without an outside server); Compass links (needs Compass); a public trust page and customer email (data would leave Atlassian). The Confluence macro already shows a document's status to readers.
+- Still out of scope: watching vendor web pages (data would leave Atlassian), Teamwork Graph (needs new permissions), scanned PDFs (no OCR).

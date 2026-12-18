@@ -14,7 +14,7 @@ const STANDING = {
 };
 
 // How open work changes with the new wording: which items become safe, which start to conflict.
-function Preview({ result, busy, onSave, onCancel, isNew }) {
+function Preview({ result, busy, onSave, onCancel, isNew, signers = [] }) {
   const hits = (v) => v === 'breaks' || v === 'at_risk';
   const rows = result.rows || [];
   const safe = rows.filter((r) => hits(r.before) && !hits(r.after?.verdict));
@@ -33,6 +33,11 @@ function Preview({ result, busy, onSave, onCancel, isNew }) {
       {(result.examples || []).map((x) => (
         <Text key={x.text}><Lozenge appearance={x.ok ? 'success' : 'removed'}>{x.ok ? 'As expected' : 'Not as expected'}</Lozenge>{` ${x.expect === 'hold' ? 'Must be held' : 'Must pass'}: "${x.text}"`}</Text>
       ))}
+      {signers.length ? (
+        <SectionMessage appearance="information" title={`${signers.length} ${signers.length === 1 ? 'customer' : 'customers'} signed the current wording`}>
+          <Text>{`${signers.map((c) => c.name).join(', ')} · ${money(signers.reduce((n, c) => n + (c.arr || 0), 0))}. A new wording may need their agreement before it applies to them.`}</Text>
+        </SectionMessage>
+      ) : null}
       {list('become safe', 'success', safe)}
       {list('start to conflict', 'removed', broken)}
       {list('still conflict', 'moved', same)}
@@ -62,7 +67,7 @@ function usePreview() {
 const commas = (t) => t.split(',').map((r) => r.trim()).filter(Boolean);
 const lines = (t) => t.split('\n').map((r) => r.trim()).filter(Boolean);
 
-function EditPromise({ claim, close, reload }) {
+function EditPromise({ claim, close, reload, customers = [] }) {
   const [draft, setDraft] = useState({
     ...claim, regions: (claim.regions || []).join(', '), vendors: (claim.vendors || []).join(', '), maxDays: String(claim.maxDays || ''), minTls: claim.minTls || '',
     hold: (claim.examples?.hold || []).join('\n'), pass: (claim.examples?.pass || []).join('\n'),
@@ -109,7 +114,7 @@ function EditPromise({ claim, close, reload }) {
           description="The owner follows every work item that threatens this promise. Only the owner or a Jira admin can mark it as not affected or have it revised."
           onChange={(u) => setDraft((d) => ({ ...d, owner: u?.id || '' }))}
         />
-        {preview?.status === 'done' ? <Preview result={preview} busy={busy} onCancel={close} onSave={saveWording} /> : null}
+        {preview?.status === 'done' ? <Preview result={preview} busy={busy} onCancel={close} onSave={saveWording} signers={reworded ? customers.filter((c) => (c.documents || []).includes(claim.source) && !c.terms?.[claim.id]?.exempt) : []} /> : null}
         {preview?.status === 'running' ? <Inline space="space.100" alignBlock="center"><Spinner size="small" /><Text>Trying the new wording on all open work…</Text></Inline> : null}
         {!preview ? (
           <Inline><ButtonGroup>
@@ -176,10 +181,12 @@ function AddPromises({ reload }) {
         </Inline>
       </Stack>
       <Stack space="space.100">
-        <Heading size="small">Find promises in pasted text</Heading>
+        <Heading size="small">Find promises in a document</Heading>
         <Textfield aria-label="Document name" placeholder="Document name, e.g. Security Addendum v2" defaultValue={paste.source} onChange={(e) => setPaste((p) => ({ ...p, source: e.target.value }))} />
         <TextArea aria-label="Document text" placeholder="Paste a DPA, security addendum or trust page" defaultValue={paste.text} onChange={(e) => setPaste((p) => ({ ...p, text: e.target.value }))} />
         <Inline><Button isDisabled={busy || !paste.text || !paste.source} onClick={() => act(async () => setFound(await invoke('extractClaims', paste)))}>{busy ? 'Reading…' : 'Find promises'}</Button></Inline>
+        <FilePicker label="Or a PDF of the contract" onChange={(files) => { const f = files[0]; if (f) act(async () => setFound(await invoke('extractFromPdf', { data: f.data, source: paste.source || String(f.name || '').replace(/\.pdf$/i, '') }))); }} />
+        <Text size="small" color="color.text.subtle">The document name above is used for the PDF too; without one, the file name. The text is read inside Forge.</Text>
       </Stack>
     </Stack>
   );
@@ -198,7 +205,7 @@ export function Promises({ data, reload }) {
   return (
     <Stack space="space.300">
       {errorBox}
-      {claim ? <EditPromise key={claim.id} claim={claim} close={() => setEditing(null)} reload={reload} /> : null}
+      {claim ? <EditPromise key={claim.id} claim={claim} close={() => setEditing(null)} reload={reload} customers={data.customers} /> : null}
       <DynamicTable
         rowsPerPage={20}
         head={head('Promise', 'Source', 'Standing', 'Customers', 'Work held', 'Owner', '')}

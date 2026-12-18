@@ -8,13 +8,13 @@ Contract tools tell you what you promised. Benar stops the work item that would 
 
 ## What it does
 
-- **Checks automatically.** A trigger queues every created work item, every edited summary or description and every new comment for a check against all active promises. Checks run in the background. Comments can add a finding, never remove one: only an edit or a decision does that. When an edit makes a finding go away, the audit trail records who edited it and the words that are gone, and a comment on the work item tells the promise owner.
+- **Checks automatically.** A trigger queues every created work item, every edited summary or description and every new comment for a check against all active promises. Checks run in the background. Subtask summaries and linked Confluence pages are read as part of the plan. Like comments, they can add a finding, never remove one: only an edit or a decision does that. When an edit makes a finding go away, the audit trail records who edited it and the words that are gone, and a comment on the work item tells the promise owner.
 - **Never invents evidence.** The model must quote both the promise and the work item word for word. Code then checks both quotes. If either is not found, the finding is marked "unsure". A possible "at risk" then no longer blocks; a possible "breaks" still waits for a person to confirm or dismiss it.
 - **Exposure is computed by code, not AI.** Code looks up which customers signed each source document and adds up their annual contract value and longest notice period. A customer can have its own notice period for a promise, or be exempt from it.
-- **Limits that need no AI.** A promise can list its allowed cloud regions, approved vendors, lowest TLS version and longest time in days. When a work item goes past one, code confirms the model's finding. For regions, vendors and TLS it also leaves a note if the model said nothing.
+- **Limits that need no AI.** A promise can list its allowed cloud regions, approved vendors, lowest TLS version and longest time in days. Regions count when written as ids (`us-east-2`) or as places (*Ohio*, *Frankfurt*). When a work item goes past one, code confirms the model's finding. For regions, vendors and TLS it also leaves a note if the model said nothing.
 - **Four decisions, each recorded with who and when:**
   - *Change the design*: the work item stays blocked until it has been edited and a new check finds no conflict
-  - *Notify customers*: creates a linked task with the customer count, notice period and a draft notice (names stay on the admin-only Benar page). Moving that task to Done starts the notice period, and the work item stays blocked until it ends. Benar also shows how to roll the change out in steps: customers not bound by the promise at once, each other customer when its own notice period ends, ready for a feature flag per customer
+  - *Notify customers*: creates a linked task with the customer count, notice period and a draft notice (names stay on the admin-only Benar page). Moving that task to Done starts the notice period, and the work item stays blocked until it ends. Benar also shows how to roll the change out in steps: customers not bound by the promise at once, each other customer when its own notice period ends, ready for a feature flag per customer. A customer that objects to the notice leaves the rollout until a way forward is agreed
   - *Revise the promise*: creates a task; the work item stays blocked until the new wording is saved and no longer conflicts
   - *Not affected*: a reason is required
 - **Suggest a safe version.** Benar proposes exact word changes that keep the promises, checks the result twice against every promise, and shows both before anyone applies them. Formatting stays as it was.
@@ -22,13 +22,16 @@ Contract tools tell you what you promised. Benar stops the work item that would 
 - **Visible on every work item.** A *Benar* section in the right-hand column shows the status at a glance: *Breaks a promise*, *At risk*, *Design change due*, *Promise revision due*, *Notice not sent*, *Not before 2027-03-17* or *Clear to ship*.
 - **Workflow gate.** The `Benar promise gate` validator blocks a transition while a work item has an open finding, an unchecked edit, a design change or promise revision that has not happened yet, an unsent customer notice or a running notice period. The error message says which. It decides from Benar's own storage and the work item's current text, never from the issue property that JQL uses, so editing or deleting that property opens nothing.
 - **Try it before you promise it.** Draft a new promise, or new wording for an old one, and see which open work items would conflict or become safe before you save. A promise can carry examples of work that must be held and work that must pass; every preview tries them again.
-- **Promises that contradict each other.** Benar compares all promises and shows pairs that cannot both be kept, such as "delete everything within 30 days" and "keep backups for 35 days", with a quote from each.
-- **Benar page** (Apps → Benar): work items, promises, documents, customers (CSV import, own terms per customer), an audit trail with CSV export, an accuracy benchmark and one-click sample data.
-- **Security questionnaires.** Answers customer questions only from promises on record, cites each one, and warns when open work is about to change the answer. An answer the company sends is a promise too: *Record as sent* saves it, binds the customer it went to, and from then on Benar checks work against it.
+- **Promises that contradict each other.** Benar compares all promises and shows pairs that cannot both be kept, such as "delete everything within 30 days" and "keep backups for 35 days", with a quote from each. One click makes a task for the promise owner to decide which gives way.
+- **Rewording a promise** shows which customers signed the current wording before you save, and the audit trail keeps how many.
+- **Benar page** (Apps → Benar): work items, promises (from a Confluence page, pasted text or a contract PDF read inside Forge), documents, customers (CSV import, own terms per customer), an audit trail with CSV export, an accuracy benchmark and one-click sample data.
+- **Security questionnaires.** Answers customer questions only from promises on record, cites each one, and warns when open work is about to change the answer. An answer the company sends is a promise too: *Record as sent* saves it, binds the customer it went to, and from then on Benar checks work against it. Add the label `security-questionnaire` to a work item with the questions in its description, and Benar answers in a comment (internal in a service project).
 - **Confluence (optional).** Import promises from a page, get a flag when the wording disappears from it, and show a document's status to readers with the *Benar promise status* macro.
+- **Dashboard gadget.** *Benar promises*: how many promises hold and which work items wait for a decision.
+- **Weekly digest.** On Mondays every promise owner gets a Jira notification listing the work items that still wait for a decision on their promises.
 - **JQL.** `benarOpen > 0`, `benarImpact = "major"`, `benarShipAfter > now()`.
 - **Rovo agent and MCP.** The `Benar` agent and six actions: *check a planned change*, *get findings for a work item*, *find promises*, *list open decisions*, *answer a security questionnaire*, *look up a check*. The same six actions are exposed as MCP tools, so coding agents can ask Benar before they build. Every check leaves a receipt in the audit trail: the exact text, who asked, the verdict. A coding agent quotes `Benar check <receipt>` in its pull request, and a reviewer looks it up, including whether the promises changed since. [`skills/benar/SKILL.md`](skills/benar/SKILL.md) teaches a coding agent when to ask and what to do with the answer.
-- **Cost guard.** At most 300 checks per site per day. A check is skipped when neither the work item text nor the promises have changed since the last check.
+- **Cost guard.** At most 300 checks per site per day. A check is skipped when neither the work item text nor the promises have changed since the last check. The six sample work items come with Benar's recorded result for exactly their text and the sample promises, so loading the sample spends no AI allowance; *Check again* always asks the model.
 
 ## Accuracy
 
@@ -53,7 +56,7 @@ Forge gives an app that is not a paid Marketplace app $1 of model use per hour, 
 
 ## Built with
 
-Forge (UI Kit, issue context and issue panel, triggers, scheduled triggers, async events, KVS, workflow validator, Jira entity properties), Forge LLM (Claude Sonnet 5.5), Rovo agents and actions, `rovo:mcp`.
+Forge (UI Kit, issue context and issue panel, dashboard gadget, triggers, scheduled triggers, async events, KVS, workflow validator, Jira entity properties), Forge LLM (Claude Sonnet 5.5), Rovo agents and actions, `rovo:mcp`.
 
 ## Develop
 

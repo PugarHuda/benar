@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames } from './check.js';
+import { parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions } from './check.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
 import { SAMPLE_CLAIMS } from './sample.js';
@@ -234,8 +234,34 @@ test('rollout: unbound customers now, each bound customer when its own notice en
   ];
   const f = { claimId: 'C1', verdict: 'breaks', decision: { type: 'notify', at: '2027-01-01T00:00:00Z', sentAt: '2027-01-01T00:00:00Z', noticeDays: 90 } };
   const r = rollout([f], claims, customers);
-  assert.deepEqual(r.now, { count: 2, arr: 60, names: ['C', 'D'] });
+  assert.deepEqual(r.now, { count: 2, arr: 60, names: ['C', 'D'], ids: ['K3', 'K4'] });
+  // B objected: it leaves the steps and waits for an agreement.
+  const o = rollout([{ ...f, decision: { ...f.decision, objections: ['K2'] } }], claims, customers);
+  assert.deepEqual(o.steps.map((s) => s.ids), [['K1']]);
+  assert.deepEqual(rolloutWithoutNames(o).objected, { count: 1, arr: 200 });
   assert.deepEqual(r.steps.map((s) => [s.day, s.count, s.arr]), [['2027-01-31', 1, 100], ['2027-04-01', 1, 200]]);
   assert.equal(rolloutWithoutNames(r).steps[0].names, undefined);
   assert.equal(rollout([{ claimId: 'C1', verdict: 'breaks' }], claims, customers), null);
+});
+
+test('regions named the way people say them', () => {
+  assert.deepEqual(regionMentions('Move the bucket to Ohio, next to us-west-2.').map((r) => r.id).sort(), ['us-east-2', 'us-west-2']);
+  assert.equal(regionMentions('Run it in N. Virginia')[0].said, 'N. Virginia (us-east-1)');
+  assert.deepEqual(regionMentions('Fix the London office printer').map((r) => r.id), ['eu-west-2']);
+  const eu = [{ id: 'C01', text: 'Data stays in the EU.', source: 'DPA', regions: ['eu-central-1', 'eu-west-1'] }];
+  assert.deepEqual(applyRules([], eu, 'Copy backups to Oregon')[0].rule, ['Oregon (us-west-2)']);
+  assert.equal(applyRules([], eu, 'Move workers from Frankfurt to Dublin').length, 0);
+});
+
+test('the recorded sample results match the sample text and promises', async () => {
+  const { createHash } = await import('node:crypto');
+  const { SAMPLE_ISSUES } = await import('./sample.js');
+  const { SAMPLE_CHECKS } = await import('./sample-checks.js');
+  const ids = new Set(SAMPLE_CLAIMS.map((c) => c.id));
+  for (const s of SAMPLE_ISSUES) {
+    const text = `${s.summary}\n\n${s.description}`;
+    const found = SAMPLE_CHECKS[createHash('sha256').update(text).digest('hex').slice(0, 16)];
+    assert.ok(found, `no recorded result for "${s.summary}": record it again after changing the sample`);
+    for (const f of found) assert.ok(ids.has(f.claimId) && f.quotesVerified && text.includes(f.changeQuote.replace(/\.$/, '')));
+  }
 });

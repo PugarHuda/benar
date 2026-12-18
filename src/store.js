@@ -114,6 +114,21 @@ export async function readComments(issueKey, since) {
     .slice(-6000);
 }
 
+// Subtasks and linked Confluence pages say more about the plan. Like comments, they can add a finding, never clear one.
+// ponytail: read when the work item itself is checked; editing only a subtask or the page waits for the next check
+export async function readContext(issueKey) {
+  const i = await jira(route`/rest/api/3/issue/${issueKey}?fields=subtasks`);
+  const subtasks = (i.fields.subtasks || []).slice(0, 30).map((x) => `- ${x.fields?.summary || ''}`);
+  const links = await jira(route`/rest/api/3/issue/${issueKey}/remotelink`).catch(() => []);
+  const ids = [...new Set((links || []).map((l) => String(l.object?.url || '').match(/\/wiki\/.*(?:\/pages\/|pageId=)(\d+)/)?.[1]).filter(Boolean))].slice(0, 2);
+  const pages = await Promise.all(ids.map((id) => confluence(route`/wiki/api/v2/pages/${id}?body-format=atlas_doc_format`)
+    .then((p) => `Linked Confluence page "${p.title}":\n${adfToText(JSON.parse(p.body.atlas_doc_format.value)).slice(0, 4000)}`)
+    .catch(() => null)));
+  return [subtasks.length ? `Subtasks:\n${subtasks.join('\n')}` : '', ...pages].filter(Boolean).join('\n\n');
+}
+// What else was said about the plan, as the model reads it after the work item's own text.
+export const planTalk = (comments, context) => [comments && `Comments since then, oldest first. A later comment can change the plan above:\n${comments}`, context && `More about this plan:\n${context}`].filter(Boolean).join('\n\n');
+
 const putProperty = (issueKey, value) => jira(route`/rest/api/3/issue/${issueKey}/properties/benar`, { method: 'PUT', body: JSON.stringify(value) });
 // Text changed and a check is queued: the gate stays closed until that check completes.
 // The `queued:` key is Benar's own record of it: the gate reads that, never the property, which anyone who can edit may change.

@@ -72,9 +72,11 @@ admin('deleteClaim', async (p, actor) => {
 });
 admin('extractClaims', (p) => register.extractClaims(p.text, p.source));
 admin('extractFromPage', (p) => register.extractFromPage(p.url));
+admin('extractFromPdf', (p) => register.extractFromPdf(p));
 admin('importCustomers', (p, actor) => register.importCustomers(p.csv, actor));
 admin('setTerm', (p, actor) => register.setTerm(p, actor));
 admin('findConflicts', () => register.findConflicts());
+admin('resolveConflict', (p, actor) => register.resolveConflict(p, actor));
 // An answer sent to a customer is a promise too: record it, bind the customer to it, and judge open work against it.
 admin('recordAnswer', async (p, actor) => {
   const claim = await register.recordAnswer(p, actor);
@@ -82,6 +84,7 @@ admin('recordAnswer', async (p, actor) => {
   await job({ type: 'preview', id });
   return { id: claim.id };
 });
+admin('toggleObjection', (p, actor) => checks.toggleObjection(p.issueKey, p.customerId, actor));
 admin('deleteCustomer', (p, actor) => register.deleteCustomer(p.id, actor));
 admin('checkOpenWork', async (p) => {
   const keys = await register.openWorkIn(p.projectKey);
@@ -137,6 +140,7 @@ export async function onIssueEvent(event) {
   // Jira events carry no labels, so a notify task is recognised by its stored link.
   if (changed.includes('status') && (await kvs.get(`notice:${key}`))) await job({ type: 'notice', taskKey: key, actor: event.atlassianId });
   const created = event.eventType === 'avi:jira:created:issue';
+  if (created || changed.includes('labels') || changed.includes('description')) await job({ type: 'questionnaire', issueKey: key });
   if (!created && !changed.includes('summary') && !changed.includes('description')) return;
   await markPending(key);
   await check(key, false, event.atlassianId);
@@ -153,12 +157,16 @@ export async function validateGate(args) {
 }
 
 export const onPageEvent = (event) => register.pageUpdated(event.content?.id);
-export const daily = () => register.snapshot();
+export async function daily() {
+  await register.snapshot();
+  await register.weeklyDigest();
+}
 
 export async function onJob({ body }) {
   if (body.type === 'preview') return checks.runPreview(body.id);
   if (body.type === 'notice') return checks.noticeTaskMoved(body.taskKey, body.actor);
   if (body.type === 'cleanup') return checks.dropRemovedPromises();
+  if (body.type === 'questionnaire') return register.answerWorkItem(body.issueKey);
   if (body.type === 'benchmark') return register.benchmark(body.full);
   try {
     return await checks.checkIssue(body.issueKey, { force: body.force, actor: body.actor });

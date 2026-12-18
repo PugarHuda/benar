@@ -71,9 +71,9 @@ function App() {
           <Tab>Audit trail</Tab>
           <Tab>Accuracy</Tab>
         </TabList>
-        <TabPanel><Box xcss={tab}><WorkItems data={data} projects={projects} /></Box></TabPanel>
+        <TabPanel><Box xcss={tab}><WorkItems data={data} projects={projects} reload={reload} /></Box></TabPanel>
         <TabPanel><Box xcss={tab}><Promises data={data} reload={reload} /></Box></TabPanel>
-        <TabPanel><Box xcss={tab}><Documents data={data} reload={reload} /></Box></TabPanel>
+        <TabPanel><Box xcss={tab}><Documents data={data} reload={reload} projects={projects} /></Box></TabPanel>
         <TabPanel><Box xcss={tab}><Customers data={data} reload={reload} /></Box></TabPanel>
         <TabPanel><Box xcss={tab}><Questionnaire data={data} /></Box></TabPanel>
         <TabPanel><Box xcss={tab}><Audit data={data} /></Box></TabPanel>

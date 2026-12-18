@@ -34,8 +34,8 @@ function Finding({ f, onDecide, onReopen, busy }) {
           {f.claim?.owner ? <User accountId={f.claim.owner} /> : null}
         </Inline>
         <Box xcss={quote}><Text>"{f.claim?.text}"</Text></Box>
-        <Text><Strong>This work item says:</Strong> "{f.changeQuote}"</Text>
-        {(f.also || []).map((q) => <Text key={q}><Strong>A comment adds:</Strong> "{q}"</Text>)}
+        <Text><Strong>{f.elsewhere ? 'A comment, subtask or linked page says:' : 'This work item says:'}</Strong> "{f.changeQuote}"</Text>
+        {(f.also || []).map((q) => <Text key={q}><Strong>A comment, subtask or linked page adds:</Strong> "{q}"</Text>)}
         <Text>{f.why}</Text>
         {f.question ? <Text><Strong>To settle it:</Strong> {f.question}</Text> : null}
         {f.needsReview ? <Text color="color.text.subtle" size="small">Benar could not find the quoted words, so a person has to confirm this one.</Text> : null}
@@ -92,6 +92,7 @@ function Rollout({ r }) {
         <Text weight="semibold">Roll it out in steps</Text>
         {r.now.count ? <Text size="small">{`Now: ${r.now.count} customers not bound by this promise · ${money(r.now.arr)}`}</Text> : null}
         {r.steps.map((s) => <Text key={s.day} size="small">{`${day(s.day)}: ${s.count} more ${s.count === 1 ? 'customer' : 'customers'} · ${money(s.arr)}`}</Text>)}
+        {r.objected?.count ? <Text size="small" color="color.text.danger">{`Objected: ${r.objected.count} ${r.objected.count === 1 ? 'customer' : 'customers'} · ${money(r.objected.arr)}. They do not get the change until someone agrees a way forward with them.`}</Text> : null}
         <Text size="small" color="color.text.subtle">Dates count from the day the notice goes out. Use them for a feature flag per customer; the work item is done when the last step is.</Text>
       </Stack>
     </Box>
@@ -196,6 +197,7 @@ function App() {
         <Inline space="space.100" alignBlock="center" shouldWrap>
           {view.impact && !checking ? <Lozenge appearance={IMPACT[view.impact].appearance}>{IMPACT[view.impact].label}</Lozenge> : null}
           <Text size="small" color="color.text.subtle">{view.checkedAt ? `Checked ${new Date(view.checkedAt).toLocaleString()}` : ''}</Text>
+          {view.stored && !checking ? <Text size="small" color="color.text.subtle">· Benar's recorded result for this exact sample text. Check again asks the model.</Text> : null}
         </Inline>
         <Button appearance="subtle" onClick={recheck} isDisabled={busy}>Check again</Button>
       </Inline>

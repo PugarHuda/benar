@@ -16,7 +16,27 @@ const R = {
 const IMPACT = { major: 'removed', minor: 'moved', patch: 'success' };
 const percent = (n) => `${Math.round(n * 100)}%`;
 
-function Decision({ s }) {
+// Admins record a customer that objected to the notice; it leaves the rollout until a way forward is agreed.
+function Objection({ s, reload }) {
+  const [pick, setPick] = useState(null);
+  const { busy, act, errorBox } = useAct();
+  const r = s.rollout;
+  if (!r?.now?.ids) return null; // names and ids reach admins only
+  const objected = new Set(r.objected.ids);
+  const options = [...r.steps.flatMap((x) => x.ids.map((id, n) => ({ value: id, label: x.names[n] }))), ...r.objected.ids.map((id, n) => ({ value: id, label: `${r.objected.names[n]} (objected)` }))];
+  return (
+    <Stack space="space.050">
+      {errorBox}
+      {r.objected.count ? <Text size="small" color="color.text.danger">{`Objected: ${r.objected.names.join(', ')}`}</Text> : null}
+      <Inline space="space.050" alignBlock="center">
+        <Box xcss={xcss({ width: '200px' })}><Select inputId={`objection-${s.issueKey}`} placeholder="Customer" spacing="compact" options={options} onChange={setPick} /></Box>
+        <Button spacing="compact" isDisabled={busy || !pick} onClick={() => act(async () => { await invoke('toggleObjection', { issueKey: s.issueKey, customerId: pick.value }); await reload(); })}>{pick && objected.has(pick.value) ? 'Settled' : 'Objected'}</Button>
+      </Inline>
+    </Stack>
+  );
+}
+
+function Decision({ s, reload }) {
   if (s.open) {
     return (
       <Stack space="space.050">
@@ -31,11 +51,12 @@ function Decision({ s }) {
     <Stack space="space.050">
       <Lozenge appearance={appearance}>{label}</Lozenge>
       {(s.rollout?.steps || []).map((x) => <Text key={x.day} size="small">{`${x.day}: ${x.names ? x.names.join(', ') : `${x.count} customers`}`}</Text>)}
+      <Objection s={s} reload={reload} />
     </Stack>
   );
 }
 
-export function WorkItems({ data, projects }) {
+export function WorkItems({ data, projects, reload }) {
   const [project, setProject] = useState(null);
   const [message, setMessage] = useState(null);
   const { busy, act, errorBox } = useAct();
@@ -54,7 +75,7 @@ export function WorkItems({ data, projects }) {
               cell('f', s.promises.join(', ')),
               cell('c', String(s.total.count)),
               cell('v', money(s.total.arr)),
-              cell('s', <Decision s={s} />),
+              cell('s', <Decision s={s} reload={reload} />),
             ],
           }))}
         />
@@ -76,7 +97,8 @@ export function WorkItems({ data, projects }) {
 }
 
 // Two promises that cannot both be kept. No work item is needed to break one of them.
-function Contradictions({ data, reload }) {
+function Contradictions({ data, reload, projects }) {
+  const [project, setProject] = useState(null);
   const { busy, act, errorBox } = useAct();
   const found = data.conflicts;
   const name = (id) => { const c = data.claims.find((x) => x.id === id); return `${c.source} ${c.section || ''}`.trim(); };
@@ -91,15 +113,19 @@ function Contradictions({ data, reload }) {
             <Text><Strong>{name(x.a)}</Strong>{`: "${x.aQuote}"`}</Text>
             <Text><Strong>{name(x.b)}</Strong>{`: "${x.bQuote}"`}</Text>
             <Text>{[x.a, x.b].reduce((t, id) => t.split(id).join(name(id)), x.why)}</Text>
+            {x.taskKey ? <Text size="small">Task <Link href={`/browse/${x.taskKey}`}>{x.taskKey}</Link></Text> : data.isAdmin ? (
+              <Inline><Button spacing="compact" isDisabled={busy || !project} onClick={() => act(async () => { await invoke('resolveConflict', { a: x.a, b: x.b, projectKey: project.value }); await reload(); })}>Make a task to resolve it</Button></Inline>
+            ) : null}
           </Stack>
         </Box>
       ))}
+      {data.isAdmin && found?.pairs.some((x) => !x.taskKey) ? <Box xcss={xcss({ width: '260px' })}><Select inputId="conflict-space" placeholder="Space for tasks" options={projects} onChange={setProject} /></Box> : null}
       {data.isAdmin ? <Inline><Button isDisabled={busy || data.claims.length < 2} onClick={() => act(async () => { await invoke('findConflicts'); await reload(); })}>{busy ? 'Comparing every promise…' : 'Find contradictions'}</Button></Inline> : null}
     </Stack>
   );
 }
 
-export function Documents({ data, reload }) {
+export function Documents({ data, reload, projects }) {
   const { standing, history } = data;
   const points = history.map((h) => ({ day: h.day, score: h.score, series: 'All promises' }));
   return (
@@ -119,7 +145,7 @@ export function Documents({ data, reload }) {
           ],
         }))}
       />
-      <Contradictions data={data} reload={reload} />
+      <Contradictions data={data} reload={reload} projects={projects} />
       {points.length > 1
         ? <LineChart data={points} xAccessor="day" yAccessor="score" colorAccessor="series" title="Promises that hold, % per day" height={260} />
         : <Text size="small" color="color.text.subtle">Benar saves this score once a day. The history chart appears after two days.</Text>}

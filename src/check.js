@@ -204,6 +204,23 @@ export function exposure(claimIds, claims, customers) {
 // ---------- rules: checks that need no model ----------
 const REGION = /\b(?:us|eu|europe|ap|asia|sa|southamerica|northamerica|ca|me|af|il|australia)-(?:gov-)?(?:north|south|east|west|central)[a-z]*-?\d\b|\b(?:east|west|north|south|central)(?:us|europe|asia)\d?\b/gi;
 export const regionsIn = (text) => [...new Set((String(text || '').match(REGION) || []).map((r) => r.toLowerCase()))];
+// What people write instead of the region id. ponytail: AWS names only; add other clouds' names when a team uses them.
+const PLACES = {
+  'us-east-1': 'N(?:orth(?:ern)?|\\.)? ?Virginia', 'us-east-2': 'Ohio', 'us-west-1': 'N(?:orth(?:ern)?|\\.)? ?California', 'us-west-2': 'Oregon',
+  'ca-central-1': 'Montr[eé]al', 'sa-east-1': 'S[aã]o Paulo', 'eu-central-1': 'Frankfurt', 'eu-central-2': 'Z[uü]rich', 'eu-west-1': 'Ireland|Dublin',
+  'eu-west-2': 'London', 'eu-west-3': 'Paris', 'eu-north-1': 'Stockholm', 'eu-south-1': 'Milan', 'ap-south-1': 'Mumbai', 'ap-southeast-1': 'Singapore',
+  'ap-southeast-2': 'Sydney', 'ap-southeast-3': 'Jakarta', 'ap-northeast-1': 'Tokyo', 'ap-northeast-2': 'Seoul', 'ap-east-1': 'Hong Kong',
+};
+const PLACE = Object.entries(PLACES).map(([id, re]) => [id, new RegExp(`\\b(?:${re})\\b`, 'i')]);
+// Every region a text names, as { id, said }: "Ohio" is us-east-2.
+export const regionMentions = (text) => {
+  const ids = regionsIn(text).map((id) => ({ id, said: id }));
+  for (const [id, re] of PLACE) {
+    const m = String(text || '').match(re);
+    if (m && !ids.some((x) => x.id === id)) ids.push({ id, said: `${m[0]} (${id})` });
+  }
+  return ids;
+};
 
 const PER_DAY = { hour: 1 / 24, day: 1, week: 7, month: 30, year: 365 };
 export const daysIn = (text) => [...String(text || '').matchAll(/\b(\d+(?:\.\d+)?|an?|one)[\s-]+(hour|day|week|month|year)s?\b/gi)]
@@ -218,12 +235,12 @@ const vendorsIn = (text) => [...new Set(String(text || '').match(VENDOR) || [])]
 // What a promise can state as a plain limit. A limit that names something specific can speak up on its own;
 // a number of days is too common in ordinary work items, so it only backs up a finding of the model.
 const LIMITS = [
-  { on: (c) => c.regions?.length, hits: (c, t) => regionsIn(t).filter((r) => !c.regions.includes(r)), allows: (c) => c.regions.join(', ') },
+  { on: (c) => c.regions?.length, hits: (c, t) => regionMentions(t).filter((r) => !c.regions.includes(r.id)).map((r) => r.said), allows: (c) => c.regions.join(', ') },
   { on: (c) => c.vendors?.length, hits: (c, t) => vendorsIn(t).filter((v) => !c.vendors.some((x) => x.toLowerCase() === v.toLowerCase())), allows: (c) => c.vendors.join(', ') },
   { on: (c) => c.minTls, hits: (c, t) => tlsIn(t).filter((v) => tlsNumber(v) < Number(c.minTls)), allows: (c) => `TLS ${c.minTls} or higher` },
   { on: (c) => c.maxDays, hits: (c, t) => daysIn(t).filter((d) => d.days > c.maxDays).map((d) => d.text), onlyConfirms: true },
 ];
-const limitHits = (claim, text) => LIMITS.filter((l) => l.on(claim)).map((l) => ({ l, hits: l.hits(claim, text) })).filter((x) => x.hits.length);
+const limitHits = (claim, text) => LIMITS.filter((l) => l.on(claim)).map((l) => ({ l, hits: [...new Set(l.hits(claim, text))] })).filter((x) => x.hits.length);
 
 // The rules back up the model. Where the model agrees, the finding says so; where it is silent, a rule leaves a
 // note that does not block: naming a region is not proof that customer data goes there.
@@ -299,25 +316,31 @@ export function rollout(findings, claims, customers, now = new Date()) {
   const notices = findings.filter((f) => f.decision?.type === 'notify');
   if (!notices.length) return null;
   const when = new Map();
+  const against = new Map(); // customers that objected: they wait for an agreement, whatever the other notices say
   for (const f of notices) {
     const start = f.decision.sentAt || now.toISOString();
+    const objected = new Set(f.decision.objections || []);
     for (const cu of exposure([f.claimId], claims, customers).customers) {
+      if (objected.has(cu.id)) { against.set(cu.id, cu); continue; }
       const day = addDays(start, cu.noticeDays).slice(0, 10);
       if (!when.has(cu.id) || when.get(cu.id).day < day) when.set(cu.id, { ...cu, day });
     }
   }
+  for (const id of against.keys()) when.delete(id);
   const steps = new Map();
   for (const cu of when.values()) {
-    const s = steps.get(cu.day) || { day: cu.day, count: 0, arr: 0, names: [] };
-    steps.set(cu.day, { ...s, count: s.count + 1, arr: s.arr + cu.arr, names: [...s.names, cu.name] });
+    const s = steps.get(cu.day) || { day: cu.day, count: 0, arr: 0, names: [], ids: [] };
+    steps.set(cu.day, { ...s, count: s.count + 1, arr: s.arr + cu.arr, names: [...s.names, cu.name], ids: [...s.ids, cu.id] });
   }
-  const free = customers.filter((cu) => !when.has(cu.id));
+  const group = (list) => ({ count: list.length, arr: list.reduce((n, cu) => n + (cu.arr || 0), 0), names: list.map((cu) => cu.name), ids: list.map((cu) => cu.id) });
   return {
-    now: { count: free.length, arr: free.reduce((n, cu) => n + (cu.arr || 0), 0), names: free.map((cu) => cu.name) },
+    now: group(customers.filter((cu) => !when.has(cu.id) && !against.has(cu.id))),
     steps: [...steps.values()].sort((a, b) => a.day.localeCompare(b.day)),
+    objected: group([...against.values()]),
   };
 }
-export const rolloutWithoutNames = (r) => r && { now: { count: r.now.count, arr: r.now.arr }, steps: r.steps.map(({ names: _n, ...s }) => s) };
+const countOnly = (g) => ({ count: g.count, arr: g.arr });
+export const rolloutWithoutNames = (r) => r && { now: countOnly(r.now), objected: countOnly(r.objected), steps: r.steps.map(({ names: _n, ids: _i, ...s }) => s) };
 
 // ---------- standing: is each promise still safe from the work in flight? ----------
 export function claimStanding(claimId, states) {
