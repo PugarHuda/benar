@@ -28,6 +28,16 @@ resolver.define('reopen', async ({ payload, context }) => {
   await requireIssue(issueKeyOf(context), 'EDIT_ISSUES');
   return checks.reopen(issueKeyOf(context), payload.claimId, context.accountId);
 });
+// A safe version of the work item: proposed and checked first, written only when the person applies it.
+resolver.define('suggest', async ({ context }) => {
+  await requireIssue(issueKeyOf(context), 'EDIT_ISSUES');
+  return checks.suggest(issueKeyOf(context));
+});
+resolver.define('applySuggestion', async ({ context }) => {
+  await requireIssue(issueKeyOf(context), 'EDIT_ISSUES');
+  await checks.applySuggestion(issueKeyOf(context), context.accountId);
+  await check(issueKeyOf(context));
+});
 
 // ---------- Benar page ----------
 resolver.define('registerView', () => register.registerView());
@@ -62,6 +72,8 @@ admin('deleteClaim', async (p, actor) => {
 admin('extractClaims', (p) => register.extractClaims(p.text, p.source));
 admin('extractFromPage', (p) => register.extractFromPage(p.url));
 admin('importCustomers', (p, actor) => register.importCustomers(p.csv, actor));
+admin('setTerm', (p, actor) => register.setTerm(p, actor));
+admin('findConflicts', () => register.findConflicts());
 admin('deleteCustomer', (p, actor) => register.deleteCustomer(p.id, actor));
 admin('checkOpenWork', async (p) => {
   const keys = await register.openWorkIn(p.projectKey);
@@ -108,6 +120,11 @@ export async function issueStatus({ extension }) {
 // ---------- background ----------
 export async function onIssueEvent(event) {
   const key = event.issue.key;
+  // A comment can change the plan, so work Benar already knows is judged again.
+  if (event.eventType === 'avi:jira:commented:issue') {
+    if (await getState(key)) await check(key);
+    return;
+  }
   const changed = (event.changelog?.items || []).map((i) => i.field);
   // Jira events carry no labels, so a notify task is recognised by its stored link.
   if (changed.includes('status') && (await kvs.get(`notice:${key}`))) await job({ type: 'notice', taskKey: key, actor: event.atlassianId });
@@ -130,7 +147,7 @@ export async function onJob({ body }) {
 
 // ---------- Rovo agent actions and MCP tools ----------
 const IMPACT = { major: 'BREAKS A PROMISE', minor: 'AT RISK', patch: 'NO PROMISE AFFECTED' };
-const brief = ({ findings, total }) => ({
+const brief = ({ findings, affected }) => ({
   verdict: findings.some((f) => f.verdict === 'breaks') ? IMPACT.major : findings.some(isOpen) ? IMPACT.minor : IMPACT.patch,
   findings: findings.map((f) => ({
     verdict: f.verdict,
@@ -145,8 +162,9 @@ const brief = ({ findings, total }) => ({
     notice_days: f.exposure.noticeDays,
     decision: f.decision?.label,
   })),
-  customers_affected: total.count,
-  contract_value_at_risk: total.arr,
+  customers_affected: affected.count,
+  contract_value_at_risk: affected.arr,
+  longest_notice_days: affected.noticeDays,
 });
 
 export async function checkChangeAction(payload) {
@@ -169,7 +187,7 @@ export async function workItemAction(payload) {
   }
   const view = await checks.issueView(key);
   if (view.pending) return { workItem: key, status: 'Not checked yet. Benar checks new and edited work items within a few minutes.' };
-  return { workItem: key, checkedAt: view.checkedAt, ...brief(view), waiting_for_customer_notice: view.shipping.waiting || undefined, earliest_ship_date: view.shipping.shipAfter?.slice(0, 10) };
+  return { workItem: key, checkedAt: view.checkedAt, status: statusLabel(view)[0], decisions_needed: view.findings.filter((f) => f.open).length, ...brief(view), waiting_for_customer_notice: view.shipping.waiting || undefined, earliest_ship_date: view.shipping.shipAfter?.slice(0, 10) };
 }
 
 export async function findPromisesAction(payload) {

@@ -1,7 +1,7 @@
 // The tabs that mostly show things: work items, documents, questionnaire, audit trail, accuracy.
 import React, { useEffect, useState } from 'react';
 import {
-  Box, Button, DynamicTable, EmptyState, FileCard, Heading, Inline, LineChart, Link, Lozenge, ProgressBar, SectionMessage, Select, Spinner, Stack, Text, TextArea, User, xcss,
+  Box, Button, DynamicTable, EmptyState, FileCard, Heading, Inline, LineChart, Link, Lozenge, ProgressBar, SectionMessage, Select, Spinner, Stack, Strong, Text, TextArea, User, xcss,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 import { cell, head, money, panel, useAct } from './common.jsx';
@@ -19,9 +19,8 @@ function Decision({ s }) {
       </Stack>
     );
   }
-  if (s.shipping.waiting) return <Lozenge appearance="moved">Notice not sent</Lozenge>;
-  if (s.shipping.shipAfter && new Date(s.shipping.shipAfter) > new Date()) return <Lozenge appearance="inprogress">{`Not before ${s.shipping.shipAfter.slice(0, 10)}`}</Lozenge>;
-  return <Lozenge appearance="success">Decided</Lozenge>;
+  const [label, appearance] = s.status;
+  return <Lozenge appearance={appearance}>{label}</Lozenge>;
 }
 
 export function WorkItems({ data, projects }) {
@@ -51,7 +50,7 @@ export function WorkItems({ data, projects }) {
       {data.isAdmin ? (
         <Stack space="space.100">
           <Heading size="small">Check work that is already open</Heading>
-          <Text size="small" color="color.text.subtle">Benar checks work items when they are created or edited. This checks the 50 most recently updated open ones in a space now.</Text>
+          <Text size="small" color="color.text.subtle">Benar checks work items when they are created or edited. This checks the 200 most recently updated open ones in a space now.</Text>
           <Inline space="space.100" alignBlock="center">
             <Box xcss={xcss({ width: '260px' })}><Select inputId="scan-space" placeholder="Space" options={projects} onChange={setProject} /></Box>
             <Button isDisabled={busy || !project} onClick={() => act(async () => { const r = await invoke('checkOpenWork', { projectKey: project.value }); setMessage(`Checking ${r.queued} work items in the background.`); })}>Check open work</Button>
@@ -64,7 +63,31 @@ export function WorkItems({ data, projects }) {
   );
 }
 
-export function Documents({ data }) {
+// Two promises that cannot both be kept. No work item is needed to break one of them.
+function Contradictions({ data, reload }) {
+  const { busy, act, errorBox } = useAct();
+  const found = data.conflicts;
+  const name = (id) => { const c = data.claims.find((x) => x.id === id); return `${c.source} ${c.section || ''}`.trim(); };
+  return (
+    <Stack space="space.100">
+      <Heading size="small">Promises that contradict each other</Heading>
+      {errorBox}
+      {found ? <Text size="small" color="color.text.subtle">{`${found.pairs.length ? `${found.pairs.length} to look at` : 'None found'}. Last looked ${new Date(found.at).toLocaleString()}.`}</Text> : null}
+      {(found?.pairs || []).map((x) => (
+        <Box key={`${x.a}${x.b}`} xcss={panel}>
+          <Stack space="space.050">
+            <Text><Strong>{name(x.a)}</Strong>{`: "${x.aQuote}"`}</Text>
+            <Text><Strong>{name(x.b)}</Strong>{`: "${x.bQuote}"`}</Text>
+            <Text>{x.why}</Text>
+          </Stack>
+        </Box>
+      ))}
+      {data.isAdmin ? <Inline><Button isDisabled={busy || data.claims.length < 2} onClick={() => act(async () => { await invoke('findConflicts'); await reload(); })}>{busy ? 'Comparing every promise…' : 'Find contradictions'}</Button></Inline> : null}
+    </Stack>
+  );
+}
+
+export function Documents({ data, reload }) {
   const { standing, history } = data;
   const points = history.map((h) => ({ day: h.day, score: h.score, series: 'All promises' }));
   return (
@@ -84,6 +107,7 @@ export function Documents({ data }) {
           ],
         }))}
       />
+      <Contradictions data={data} reload={reload} />
       {points.length > 1
         ? <LineChart data={points} xAccessor="day" yAccessor="score" colorAccessor="series" title="Promises that hold, % per day" height={260} />
         : <Text size="small" color="color.text.subtle">Benar saves this score once a day. The history chart appears after two days.</Text>}
@@ -165,20 +189,21 @@ export function Accuracy({ data, reload }) {
   const ids = (list) => list.map((m) => `${m.id} (${m.promises.join(', ')})`).join(', ') || 'none';
   return (
     <Stack space="space.200">
-      <Text>60 planned changes with known answers, judged against the 18 sample promises. 30 affect a promise; 30 are harmless, and half of those are in the same area as one. The labels were written before the model first ran.</Text>
+      <Text>Planned changes with known answers. Half affect a promise; half are harmless, and half of those are in the same area as one. The labels were written before the model first ran.</Text>
+      <Text>Set 1: 60 changes against the 18 sample promises. Set 2: 24 invented changes against 12 real promises, copied from the public policies of 37signals (CC BY 4.0).</Text>
       {errorBox}
       {b?.benar ? (
         <Stack space="space.150">
-          <DynamicTable head={head('Method', 'Precision', 'Recall', 'Risky changes caught', 'Harmless changes held up')} rows={[row('Benar', b.benar), row('Keyword search', b.keywords)]} />
-          <Text size="small" color="color.text.subtle">{`Run on this site ${new Date(b.at).toLocaleString()} with ${b.model}, ${b.cases} of ${b.of} cases.${b.failed?.length ? ` No usable model answer for ${b.failed.map((f) => f.id).join(', ')}; in Jira such a work item stays blocked until it is checked again.` : ''}`}</Text>
-          <Text size="small">{`Missed: ${ids(b.benar.misses)}. False alarms: ${ids(b.benar.falseAlarms)}.`}</Text>
+          <DynamicTable head={head('Method', 'Precision', 'Recall', 'Risky changes caught', 'Harmless changes held up')} rows={[row('Set 1: Benar', b.benar), row('Set 1: keyword search', b.keywords), ...(b.real ? [row('Set 2: Benar', b.real.benar), row('Set 2: keyword search', b.real.keywords)] : [])]} />
+          <Text size="small" color="color.text.subtle">{`Run on this site ${new Date(b.at).toLocaleString()} with ${b.model}, ${b.cases + (b.real?.cases || 0)} of ${b.of + (b.real?.of || 0)} cases.${[...b.failed, ...(b.real?.failed || [])].length ? ` No usable model answer for ${[...b.failed, ...(b.real?.failed || [])].map((f) => f.id).join(', ')}; in Jira such a work item stays blocked until it is checked again.` : ''}`}</Text>
+          <Text size="small">{`Missed: ${ids([...b.benar.misses, ...(b.real?.benar.misses || [])])}. False alarms: ${ids([...b.benar.falseAlarms, ...(b.real?.benar.falseAlarms || [])])}.`}</Text>
         </Stack>
       ) : null}
       {data.isAdmin ? (
         <Inline space="space.100" alignBlock="center">
           <Button isDisabled={busy || running} onClick={() => act(async () => { await invoke('runBenchmark'); await reload(); })}>{b?.benar ? 'Run it again' : 'Run it on this site'}</Button>
           {running ? <Spinner size="small" /> : null}
-          <Text size="small" color="color.text.subtle">{running ? 'Running 60 live checks. This takes a few minutes.' : 'Makes 60 live model calls.'}</Text>
+          <Text size="small" color="color.text.subtle">{running ? 'Running 84 live checks. This takes a few minutes.' : 'Makes 84 live model calls.'}</Text>
         </Inline>
       ) : null}
     </Stack>

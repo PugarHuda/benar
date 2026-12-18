@@ -34,13 +34,15 @@ modules:
       expression: >-
         let p = issue.properties?.benar;
         p == null || (p.pending != true && p.open == 0 && p.waiting != true &&
-        (p.shipAfter == null || new Date(p.shipAfter) <= new Date()))
+        p.due == null && (p.shipAfter == null || new Date(p.shipAfter) <= new Date()))
       errorMessage:
         expression: >-
           let p = issue.properties?.benar;
           p == null ? "Benar: not checked yet." :
           p.pending == true ? "Benar: the latest edit has not been checked yet. Wait for the check to finish, or select Check again in the Benar panel." :
           p.open > 0 ? "Benar: this work item would make a promise to customers untrue. Open the Benar panel and record a decision for each finding." :
+          p.due == "redesign" ? "Benar: the design change has not been made yet. Edit this work item so that it no longer breaks the promise. Benar then checks it again." :
+          p.due == "revise" ? "Benar: the promise has not been revised yet. Save its new wording on the Benar page first." :
           p.waiting == true ? "Benar: customers have not been notified yet. Send the notice and move its task to Done first." :
           "Benar: the customer notice period is still running. Earliest ship date: " + p.shipAfter.slice(0, 10) + "."
       projectTypes: [ 'company-managed', 'team-managed' ]
@@ -50,6 +52,7 @@ modules:
       events:
         - avi:jira:created:issue
         - avi:jira:updated:issue
+        - avi:jira:commented:issue
       filter:
         ignoreSelf: true
     - key: benar-page-events

@@ -89,14 +89,29 @@ export async function fetchIssues(keys, as = 'user') {
 
 // ---------- work items ----------
 export async function readIssue(issueKey) {
-  const i = await jira(route`/rest/api/3/issue/${issueKey}?fields=summary,description,project,duedate`);
+  const i = await jira(route`/rest/api/3/issue/${issueKey}?fields=summary,description,project,duedate,created`);
   return {
     key: i.key,
     projectKey: i.fields.project.key,
     duedate: i.fields.duedate || null,
+    created: i.fields.created,
+    description: i.fields.description || null,
     summary: i.fields.summary || '',
     text: `${i.fields.summary || ''}\n\n${adfToText(i.fields.description)}`.trim(),
   };
+}
+
+// What people said since the text last changed: "let's use the US bucket after all" is a plan change too. Editing the
+// text starts over. Restricted comments never reach the app, and the filter keeps it that way if that changes.
+export async function readComments(issueKey, since) {
+  const r = await jira(route`/rest/api/3/issue/${issueKey}/comment?orderBy=-created&maxResults=20`);
+  return (r.comments || [])
+    .filter((c) => !c.visibility && c.author?.accountType !== 'app' && new Date(c.created) > new Date(since || 0))
+    .reverse()
+    .map((c) => adfToText(c.body).trim())
+    .filter(Boolean)
+    .join('\n\n')
+    .slice(-6000);
 }
 
 const putProperty = (issueKey, value) => jira(route`/rest/api/3/issue/${issueKey}/properties/benar`, { method: 'PUT', body: JSON.stringify(value) });

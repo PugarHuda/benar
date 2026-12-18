@@ -40,6 +40,8 @@ export const FINDINGS_SCHEMA = list('findings', {
 }, ['claim_id', 'verdict', 'change_quote', 'claim_quote', 'why']);
 export const CLAIMS_SCHEMA = list('claims', { text: str('the promise, verbatim'), section: str('heading or clause number, if any'), topic: str('2-3 words') }, ['text']);
 export const ANSWERS_SCHEMA = list('answers', { question: str('the question'), claim_ids: { type: 'array', items: { type: 'string' } }, answer: str('short answer, empty when no promise answers it') }, ['question', 'claim_ids', 'answer']);
+export const EDITS_SCHEMA = list('edits', { find: str('words copied character for character from the work item, within one line'), replace: str('what to write instead') }, ['find', 'replace']);
+export const CONFLICTS_SCHEMA = list('conflicts', { a_id: str('id of one promise'), b_id: str('id of the other promise'), a_quote: str('decisive words copied from the first'), b_quote: str('decisive words copied from the second'), why: str('one sentence: a situation in which both cannot be kept') }, ['a_id', 'b_id', 'a_quote', 'b_quote', 'why']);
 
 // Throws when the reply is not what we asked for, so a broken reply never reads as "no findings".
 export function parseReply(args, key) {
@@ -79,7 +81,80 @@ export function verifyFindings(raw, claims, changeText) {
   return [...best.values()].sort((a, b) => RANK[b.verdict] - RANK[a.verdict]);
 }
 
+// Nobody has decided yet.
 export const isOpen = (f) => !f.decision && (f.verdict !== 'unsure' || Boolean(f.needsReview));
+// "Change the design" and "Revise the promise" are intentions. They hold the work until a later check finds the
+// conflict gone: the work item was edited, or the promise has its new wording.
+const DUE = { redesign: 'Design change due', revise: 'Promise revision due' };
+export const isDue = (f) => f.decision?.type in DUE;
+export const isHeld = (f) => isOpen(f) || isDue(f);
+// Work that still says something about the promises: not finished, or finished with a conflict nobody settled.
+export const isLive = (state, issue) => Boolean(issue) && (!issue.done || state.findings.some(isHeld));
+
+// The promises where both quotes are real, each pair once.
+export function verifyConflicts(raw, claims) {
+  const byId = new Map(claims.map((c) => [c.id, c]));
+  const seen = new Set();
+  return raw.filter((x) => {
+    const [a, b] = [byId.get(x.a_id), byId.get(x.b_id)];
+    const pair = [x.a_id, x.b_id].sort().join('|');
+    const real = (c, q) => norm(q).length > 2 && norm(c.text).includes(norm(q));
+    if (!a || !b || a === b || seen.has(pair) || !real(a, x.a_quote) || !real(b, x.b_quote)) return false;
+    seen.add(pair);
+    return true;
+  }).map((x) => ({ a: x.a_id, b: x.b_id, aQuote: String(x.a_quote), bQuote: String(x.b_quote), why: String(x.why || '') }));
+}
+
+// Replace `find` in one run of text nodes. The words may cross a formatting border ("at `us-east-1` and"), so only the
+// part that really changes is touched; every node keeps its own formatting.
+function replaceInRun(nodes, find, replace) {
+  let pre = 0;
+  while (pre < Math.min(find.length, replace.length) && find[pre] === replace[pre]) pre += 1;
+  let post = 0;
+  while (post < Math.min(find.length, replace.length) - pre && find[find.length - 1 - post] === replace[replace.length - 1 - post]) post += 1;
+  const put = replace.slice(pre, replace.length - post);
+  let hits = 0;
+  for (let from = 0; ;) {
+    const at = nodes.map((n) => n.text).join('').indexOf(find, from);
+    if (at < 0) return hits;
+    const [start, end] = [at + pre, at + find.length - post];
+    let pos = 0;
+    let placed = false;
+    nodes.forEach((n, i) => {
+      const [a, b] = [pos, pos + n.text.length];
+      pos = b;
+      const here = !placed && start >= a && (start < b || i === nodes.length - 1);
+      if (!here && (end <= a || start >= b)) return;
+      n.text = n.text.slice(0, Math.max(0, start - a)) + (here ? put : '') + n.text.slice(Math.max(0, end - a));
+      placed = placed || here;
+    });
+    hits += 1;
+    from = at + replace.length;
+  }
+}
+
+// Replace exact words in the summary and the description, keeping the formatting. Edits that match nothing are dropped.
+export function applyEdits(summary, description, edits) {
+  const doc = description ? structuredClone(description) : null;
+  const title = { text: summary };
+  const runs = [];
+  const walk = (n) => {
+    let run = null;
+    for (const c of n.content || []) {
+      if (c.type !== 'text') { run = null; walk(c); continue; }
+      if (!run) runs.push(run = []);
+      run.push(c);
+    }
+  };
+  if (doc) walk(doc);
+  const applied = edits.filter(({ find, replace }) => {
+    if (typeof find !== 'string' || typeof replace !== 'string' || find.trim().length < 3 || !replace.trim() || find === replace) return false;
+    return [[title], ...runs].reduce((n, run) => n + replaceInRun(run, find, replace), 0) > 0;
+  });
+  const prune = (n) => { if (n.content) n.content = n.content.filter((c) => c.type !== 'text' || c.text); (n.content || []).forEach(prune); };
+  if (doc) prune(doc); // Jira rejects empty text nodes
+  return { summary: title.text.replace(/\s+/g, ' ').trim().slice(0, 250), description: doc, applied };
+}
 
 // ---------- exposure: money and deadlines come from data, never from the model ----------
 // A customer can have its own terms for one promise: { C02: { noticeDays: 60 } } or { C13: { exempt: true } }.
@@ -104,22 +179,38 @@ export function exposure(claimIds, claims, customers) {
 const REGION = /\b(?:us|eu|europe|ap|asia|sa|southamerica|northamerica|ca|me|af|il|australia)-(?:gov-)?(?:north|south|east|west|central)[a-z]*-?\d\b|\b(?:east|west|north|south|central)(?:us|europe|asia)\d?\b/gi;
 export const regionsIn = (text) => [...new Set((String(text || '').match(REGION) || []).map((r) => r.toLowerCase()))];
 
-// A promise may list the cloud regions it allows. Any other region named in the work item is a hit.
-export function ruleHits(claims, changeText) {
-  const named = regionsIn(changeText);
-  return claims
-    .map((c) => ({ claim: c, regions: c.regions?.length ? named.filter((r) => !c.regions.includes(r)) : [] }))
-    .filter((h) => h.regions.length);
-}
+const PER_DAY = { hour: 1 / 24, day: 1, week: 7, month: 30, year: 365 };
+export const daysIn = (text) => [...String(text || '').matchAll(/\b(\d+(?:\.\d+)?|an?|one)[\s-]+(hour|day|week|month|year)s?\b/gi)]
+  .map((m) => ({ text: m[0], days: (Number(m[1]) || 1) * PER_DAY[m[2].toLowerCase()] }));
+const tlsIn = (text) => [...new Set(String(text || '').match(/\b(?:TLS|SSL)\s?v?\d(?:\.\d)?\b/gi) || [])];
+const tlsNumber = (t) => (/ssl/i.test(t) ? 0 : Number(t.match(/\d(?:\.\d)?/)[0]));
+// ponytail: a fixed list of common vendors, without names that are also everyday words (Segment, Linear, Notion)
+const VENDORS = 'Airtable,Algolia,Amplitude,Anthropic,Auth0,Braze,BrowserStack,Bugsnag,Cloudflare,CloudFront,Datadog,DocuSign,Dropbox,Elastic Cloud,Fastly,Firebase,Freshdesk,FullStory,Gemini,Google Analytics,Heap Analytics,Honeycomb,Hotjar,HubSpot,Intercom,LaunchDarkly,LogRocket,Mailchimp,Mailgun,Mixpanel,New Relic,Okta,OpenAI,PagerDuty,Pendo,Postmark,PostHog,Rollbar,Salesforce,SendGrid,Sentry,Slack,Snowflake,Splunk,Stripe,Supabase,Twilio,Typeform,Zapier,Zendesk'.split(',');
+const VENDOR = new RegExp(`\\b(?:${VENDORS.join('|')})\\b`, 'g');
+const vendorsIn = (text) => [...new Set(String(text || '').match(VENDOR) || [])];
 
-// The rule backs up the model. Where the model agrees, the finding says so; where it is silent, the rule leaves a
+// What a promise can state as a plain limit. A limit that names something specific can speak up on its own;
+// a number of days is too common in ordinary work items, so it only backs up a finding of the model.
+const LIMITS = [
+  { on: (c) => c.regions?.length, hits: (c, t) => regionsIn(t).filter((r) => !c.regions.includes(r)), allows: (c) => c.regions.join(', ') },
+  { on: (c) => c.vendors?.length, hits: (c, t) => vendorsIn(t).filter((v) => !c.vendors.some((x) => x.toLowerCase() === v.toLowerCase())), allows: (c) => c.vendors.join(', ') },
+  { on: (c) => c.minTls, hits: (c, t) => tlsIn(t).filter((v) => tlsNumber(v) < Number(c.minTls)), allows: (c) => `TLS ${c.minTls} or higher` },
+  { on: (c) => c.maxDays, hits: (c, t) => daysIn(t).filter((d) => d.days > c.maxDays).map((d) => d.text), onlyConfirms: true },
+];
+const limitHits = (claim, text) => LIMITS.filter((l) => l.on(claim)).map((l) => ({ l, hits: l.hits(claim, text) })).filter((x) => x.hits.length);
+
+// The rules back up the model. Where the model agrees, the finding says so; where it is silent, a rule leaves a
 // note that does not block: naming a region is not proof that customer data goes there.
 export function applyRules(findings, claims, changeText) {
   const out = findings.map((f) => ({ ...f }));
-  for (const { claim, regions } of ruleHits(claims, changeText)) {
+  for (const claim of claims) {
+    const found = limitHits(claim, changeText);
     const f = out.find((x) => x.claimId === claim.id);
-    if (f) f.rule = regions;
-    else out.push({ claimId: claim.id, verdict: 'unsure', rule: regions, ruleOnly: true, changeQuote: regions[0], claimQuote: '', why: `The work item names ${regions.join(', ')}. This promise allows only ${claim.regions.join(', ')}.`, question: 'Does data covered by this promise end up there?', quotesVerified: true, needsReview: false });
+    if (f && found.length) f.rule = found.flatMap((x) => x.hits);
+    const loud = found.filter((x) => !x.l.onlyConfirms);
+    if (f || !loud.length) continue;
+    const rule = loud.flatMap((x) => x.hits);
+    out.push({ claimId: claim.id, verdict: 'unsure', rule, ruleOnly: true, changeQuote: rule[0], claimQuote: '', why: `The work item names ${rule.join(', ')}. This promise allows only ${loud.map((x) => x.l.allows(claim)).join('; ')}.`, question: 'Does this promise cover that use?', quotesVerified: true, needsReview: false });
   }
   return out;
 }
@@ -142,6 +233,8 @@ export function statusLabel(state, now = new Date()) {
   if (!state?.hash) return ['Not checked yet', 'default'];
   const open = state.findings.filter(isOpen);
   if (open.length) return impact(open) === 'major' ? ['Breaks a promise', 'removed'] : ['At risk', 'moved'];
+  const due = state.findings.find(isDue);
+  if (due) return [DUE[due.decision.type], 'moved'];
   const { waiting, shipAfter } = shipping(state.findings);
   if (waiting) return ['Notice not sent', 'moved'];
   if (shipAfter && new Date(shipAfter) > now) return [`Not before ${shipAfter.slice(0, 10)}`, 'inprogress'];
@@ -151,14 +244,15 @@ export function statusLabel(state, now = new Date()) {
 // What the workflow validator and JQL read from the work item.
 export function gateProperty(state) {
   const { waiting, shipAfter } = shipping(state.findings);
-  return { open: state.findings.filter(isOpen).length, impact: impact(state.findings), checkedAt: state.checkedAt, ...(waiting ? { waiting } : {}), ...(shipAfter ? { shipAfter } : {}) };
+  const due = state.findings.find(isDue)?.decision.type;
+  return { open: state.findings.filter(isOpen).length, impact: impact(state.findings), checkedAt: state.checkedAt, ...(due ? { due } : {}), ...(waiting ? { waiting } : {}), ...(shipAfter ? { shipAfter } : {}) };
 }
 
 // ---------- standing: is each promise still safe from the work in flight? ----------
 export function claimStanding(claimId, states) {
   const found = states.flatMap((s) => s.findings.filter((f) => f.claimId === claimId));
   if (found.some((f) => isOpen(f) && (f.verdict === 'breaks' || f.needsReview))) return 'threatened';
-  if (found.some(isOpen)) return 'at_risk';
+  if (found.some((f) => isOpen(f) || f.decision?.type === 'redesign')) return 'at_risk'; // a planned redesign changes nothing yet
   if (found.some((f) => ['notify', 'revise'].includes(f.decision?.type))) return 'changing';
   return 'holds';
 }

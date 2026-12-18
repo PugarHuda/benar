@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, customersFromCsv, toCsv } from './check.js';
+import { parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, verifyConflicts, daysIn } from './check.js';
 import { CASES, score } from './bench.js';
+import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
 import { SAMPLE_CLAIMS } from './sample.js';
 
 const claims = [
@@ -71,8 +72,11 @@ test('accepts quotes the model returns still JSON-escaped', () => {
 });
 
 test('benchmark: labels point at real promises, scoring counts hits, misses and false alarms', () => {
-  const ids = new Set(SAMPLE_CLAIMS.map((c) => c.id));
-  for (const c of CASES) for (const id of [...c.hit, ...c.ok]) assert.ok(ids.has(id), `${c.id} ${id}`);
+  for (const [cases, promises] of [[CASES, SAMPLE_CLAIMS], [PUBLIC_CASES, PUBLIC_CLAIMS]]) {
+    const ids = new Set(promises.map((c) => c.id));
+    for (const c of cases) for (const id of [...c.hit, ...c.ok]) assert.ok(ids.has(id), `${c.id} ${id}`);
+    assert.equal(new Set(cases.map((c) => c.id)).size, cases.length);
+  }
   assert.equal(CASES.filter((c) => c.hit.length).length, 30);
   const cases = [{ id: 'a', hit: ['C01'], ok: ['C02'] }, { id: 'b', hit: [], ok: [] }, { id: 'c', hit: ['C03'], ok: [] }];
   const s = score({ a: ['C01', 'C02'], b: ['C05'], c: [] }, cases);
@@ -127,4 +131,52 @@ test('CSV: import reads quotes and terms and reports bad rows; export escapes fo
   assert.equal(customers.length, 1);
   assert.equal(errors.length, 1);
   assert.equal(toCsv(['a', 'b'], [['=1+1', 'x "y"']]), 'a,b\r\n\'=1+1,"x ""y"""');
+});
+
+test('"change the design" and "revise the promise" hold the gate until a later check clears them', () => {
+  for (const [type, label, promise] of [['redesign', 'Design change due', 'at_risk'], ['revise', 'Promise revision due', 'changing']]) {
+    const state = { hash: 'h', checkedAt: 'x', findings: [{ claimId: 'C1', verdict: 'breaks', decision: { type } }] };
+    const p = gateProperty(state);
+    assert.deepEqual([p.open, p.due, statusLabel(state)[0], claimStanding('C1', [state]), isHeld(state.findings[0])], [0, type, label, promise, true]);
+    assert.equal(isLive(state, { done: true }), true);
+  }
+  const waved = { hash: 'h', findings: [{ claimId: 'C1', verdict: 'breaks', decision: { type: 'not_affected' } }] };
+  assert.deepEqual([gateProperty(waved).due, statusLabel(waved)[0], isLive(waved, { done: true }), isLive(waved, undefined)], [undefined, 'Clear to ship', false, false]);
+});
+
+test('rules: named vendors and TLS versions leave a note, durations only confirm the model', () => {
+  const ruled = [
+    { id: 'L', text: 'Logs are kept for 90 days.', maxDays: 90 },
+    { id: 'T', text: 'TLS 1.2 or higher.', minTls: '1.2' },
+    { id: 'V', text: 'Notice before a new subprocessor.', vendors: ['Mailgun'] },
+  ];
+  const text = 'Keep logs 400 days, re-enable TLS 1.0, keep TLS 1.3, send errors to Sentry and mail with Mailgun';
+  const notes = applyRules([], ruled, text);
+  assert.deepEqual(notes.map((n) => [n.claimId, n.rule, isOpen(n)]), [['T', ['TLS 1.0'], false], ['V', ['Sentry'], false]]);
+  const [confirmed] = applyRules([{ claimId: 'L', verdict: 'breaks' }], ruled, text);
+  assert.deepEqual(confirmed.rule, ['400 days']);
+  assert.deepEqual(daysIn('72 hours, 2 weeks and a year').map((d) => d.days), [3, 14, 365]);
+});
+
+test('suggested edits replace exact words and leave everything else, formatting included, alone', () => {
+  const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Use ' }, { type: 'text', text: 'us-east-1', marks: [{ type: 'strong' }] }, { type: 'text', text: ' for $& logs' }] }] };
+  const out = applyEdits('Move logs to us-east-1', doc, [{ find: 'us-east-1', replace: 'eu-west-1 $&' }, { find: 'not there', replace: 'x' }, { find: 'us', replace: '' }]);
+  assert.equal(out.summary, 'Move logs to eu-west-1 $&');
+  assert.deepEqual(out.description.content[0].content[1], { type: 'text', text: 'eu-west-1 $&', marks: [{ type: 'strong' }] });
+  assert.deepEqual(out.applied.map((e) => e.find), ['us-east-1']);
+  assert.equal(doc.content[0].content[1].text, 'us-east-1');
+  const text = (d) => d.content[0].content.map((n) => n.text);
+  const across = (find, replace) => text(applyEdits('t', doc, [{ find, replace }]).description);
+  assert.deepEqual(across('Use us-east-1 for', 'Use eu-west-1 for'), ['Use ', 'eu-west-1', ' for $& logs']);
+  assert.deepEqual(across('Use us-east-1 for', 'Keep'), ['Keep', ' $& logs']);
+  assert.deepEqual(across('us-east-1 for', 'us-east-1 only for'), ['Use ', 'us-east-1', ' only for $& logs']);
+  assert.deepEqual(across('$& logs', '$& logs and traces'), ['Use ', 'us-east-1', ' for $& logs and traces']);
+  const twice = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'abc abc abcabc' }] }] };
+  assert.deepEqual(text(applyEdits('t', twice, [{ find: 'abc', replace: 'abcabc' }]).description), ['abcabc abcabc abcabcabcabc']);
+});
+
+test('contradictions need a real quote from both promises', () => {
+  const ok = { a_id: 'C1', b_id: 'C2', a_quote: 'stored only in the EU', b_quote: 'encrypted at rest', why: 'x' };
+  const out = verifyConflicts([ok, { ...ok, a_id: 'C2', b_id: 'C1', a_quote: 'AES-256', b_quote: 'Frankfurt' }, { ...ok, b_quote: 'made up' }, { ...ok, b_id: 'C1' }, { ...ok, a_id: 'C9' }], claims);
+  assert.deepEqual(out.map((c) => [c.a, c.b]), [['C1', 'C2']]);
 });

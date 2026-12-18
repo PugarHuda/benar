@@ -1,7 +1,7 @@
 // The tabs that change things: promises and customers.
 import React, { useEffect, useState } from 'react';
 import {
-  Box, Button, ButtonGroup, DynamicTable, FilePicker, Heading, Inline, Label, Link, Lozenge, SectionMessage, Spinner, Stack, Text, TextArea, Textfield, User, UserPicker,
+  Box, Button, ButtonGroup, DynamicTable, FilePicker, Heading, Inline, Label, Link, Lozenge, SectionMessage, Select, Spinner, Stack, Text, TextArea, Textfield, User, UserPicker,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 import { cell, head, money, panel, useAct } from './common.jsx';
@@ -14,7 +14,7 @@ const STANDING = {
 };
 
 // How open work changes with the new wording: which items become safe, which start to conflict.
-function Preview({ result, busy, onSave, onCancel }) {
+function Preview({ result, busy, onSave, onCancel, isNew }) {
   const hits = (v) => v === 'breaks' || v === 'at_risk';
   const rows = result.rows || [];
   const safe = rows.filter((r) => hits(r.before) && !hits(r.after?.verdict));
@@ -28,35 +28,52 @@ function Preview({ result, busy, onSave, onCancel }) {
   ) : null);
   return (
     <Stack space="space.150">
-      <Heading size="small">With the new wording</Heading>
+      <Heading size="small">{isNew ? 'If you made this promise today' : 'With the new wording'}</Heading>
       {result.stopped ? <SectionMessage appearance="warning"><Text>{`Not every work item was tried: ${result.stopped}`}</Text></SectionMessage> : null}
+      {(result.examples || []).map((x) => (
+        <Text key={x.text}><Lozenge appearance={x.ok ? 'success' : 'removed'}>{x.ok ? 'As expected' : 'Not as expected'}</Lozenge>{` ${x.expect === 'hold' ? 'Must be held' : 'Must pass'}: "${x.text}"`}</Text>
+      ))}
       {list('become safe', 'success', safe)}
       {list('start to conflict', 'removed', broken)}
       {list('still conflict', 'moved', same)}
       <Text color="color.text.subtle">{`Tried on ${rows.length} open work items. ${rows.length - safe.length - broken.length - same.length} are not affected either way.`}</Text>
       <Inline><ButtonGroup>
-        <Button appearance="primary" isDisabled={busy} onClick={onSave}>Save this wording</Button>
-        <Button appearance="subtle" onClick={onCancel}>Keep the old wording</Button>
+        <Button appearance="primary" isDisabled={busy} onClick={onSave}>{isNew ? 'Add this promise' : 'Save this wording'}</Button>
+        <Button appearance="subtle" onClick={onCancel}>{isNew ? 'Do not add it' : 'Keep the old wording'}</Button>
       </ButtonGroup></Inline>
     </Stack>
   );
 }
 
-function EditPromise({ claim, close, reload }) {
-  const [draft, setDraft] = useState({ ...claim, regions: (claim.regions || []).join(', ') });
+// Polls a preview that runs in the background.
+function usePreview() {
   const [preview, setPreview] = useState(null);
-  const { busy, act, errorBox } = useAct();
-  const set = (k) => (e) => setDraft({ ...draft, [k]: e.target.value });
-  const payload = () => ({ id: claim.id, text: draft.text, source: draft.source, section: draft.section, topic: draft.topic, owner: draft.owner, regions: draft.regions.split(',').map((r) => r.trim()).filter(Boolean) });
-  const reworded = draft.text.trim() !== claim.text;
-
   useEffect(() => {
     if (preview?.status !== 'running') return undefined;
     const t = setInterval(() => invoke('previewResult', { id: preview.id }).then((r) => { if (r?.status === 'done') setPreview(r); }).catch(() => {}), 3000);
     return () => clearInterval(t);
   }, [preview]);
+  const start = async (claim) => { const { id } = await invoke('previewClaim', { claim }); setPreview({ id, status: 'running' }); };
+  return { preview, start, clear: () => setPreview(null) };
+}
 
-  const startPreview = () => act(async () => { const { id } = await invoke('previewClaim', { claim: payload() }); setPreview({ id, status: 'running' }); });
+const commas = (t) => t.split(',').map((r) => r.trim()).filter(Boolean);
+const lines = (t) => t.split('\n').map((r) => r.trim()).filter(Boolean);
+
+function EditPromise({ claim, close, reload }) {
+  const [draft, setDraft] = useState({
+    ...claim, regions: (claim.regions || []).join(', '), vendors: (claim.vendors || []).join(', '), maxDays: String(claim.maxDays || ''), minTls: claim.minTls || '',
+    hold: (claim.examples?.hold || []).join('\n'), pass: (claim.examples?.pass || []).join('\n'),
+  });
+  const { preview, start } = usePreview();
+  const { busy, act, errorBox } = useAct();
+  const set = (k) => (e) => setDraft({ ...draft, [k]: e.target.value });
+  const payload = () => ({ id: claim.id, text: draft.text, source: draft.source, section: draft.section, topic: draft.topic, owner: draft.owner,
+    regions: commas(draft.regions), vendors: commas(draft.vendors), maxDays: draft.maxDays.trim() || 0, minTls: draft.minTls.trim(), examples: { hold: lines(draft.hold), pass: lines(draft.pass) },
+  });
+  const reworded = draft.text.trim() !== claim.text;
+
+  const startPreview = () => act(() => start(payload()));
   const saveDetails = () => act(async () => { await invoke('saveDetails', { claim: payload() }); await reload(); close(); });
   const saveWording = () => act(async () => { await invoke('applyPreview', { id: preview.id }); await reload(); close(); });
 
@@ -70,8 +87,19 @@ function EditPromise({ claim, close, reload }) {
         <Inline space="space.100">
           <Stack><Label labelFor="edit-section">Section</Label><Textfield id="edit-section" value={draft.section} onChange={set('section')} /></Stack>
           <Stack><Label labelFor="edit-topic">Topic</Label><Textfield id="edit-topic" value={draft.topic} onChange={set('topic')} /></Stack>
-          <Stack><Label labelFor="edit-regions">Allowed cloud regions (optional)</Label><Textfield id="edit-regions" placeholder="eu-central-1, eu-west-1" value={draft.regions} onChange={set('regions')} /></Stack>
         </Inline>
+        <Heading size="xsmall">Limits that code checks by itself (optional)</Heading>
+        <Inline space="space.100" shouldWrap>
+          <Stack><Label labelFor="edit-regions">Allowed cloud regions</Label><Textfield id="edit-regions" placeholder="eu-central-1, eu-west-1" value={draft.regions} onChange={set('regions')} /></Stack>
+          <Stack><Label labelFor="edit-vendors">Approved vendors</Label><Textfield id="edit-vendors" placeholder="AWS, Mailgun" value={draft.vendors} onChange={set('vendors')} /></Stack>
+          <Stack><Label labelFor="edit-days">Longest allowed, in days</Label><Textfield id="edit-days" placeholder="90" value={draft.maxDays} onChange={set('maxDays')} /></Stack>
+          <Stack><Label labelFor="edit-tls">Lowest TLS version</Label><Textfield id="edit-tls" placeholder="1.2" value={draft.minTls} onChange={set('minTls')} /></Stack>
+        </Inline>
+        <Heading size="xsmall">Examples, tried again whenever you preview (optional)</Heading>
+        <Label labelFor="edit-hold">Work that must be held, one per line</Label>
+        <TextArea id="edit-hold" value={draft.hold} isDisabled={Boolean(preview)} onChange={set('hold')} />
+        <Label labelFor="edit-pass">Work that must pass, one per line</Label>
+        <TextArea id="edit-pass" value={draft.pass} isDisabled={Boolean(preview)} onChange={set('pass')} />
         <UserPicker
           name="owner"
           label="Owner"
@@ -86,6 +114,7 @@ function EditPromise({ claim, close, reload }) {
             {reworded
               ? <Button appearance="primary" isDisabled={busy || !draft.text.trim()} onClick={startPreview}>Preview on open work</Button>
               : <Button appearance="primary" isDisabled={busy} onClick={saveDetails}>Save</Button>}
+            {reworded ? null : <Button isDisabled={busy} onClick={startPreview}>Try on open work</Button>}
             <Button appearance="subtle" onClick={close}>Cancel</Button>
           </ButtonGroup></Inline>
         ) : null}
@@ -99,6 +128,7 @@ function AddPromises({ reload }) {
   const [paste, setPaste] = useState({ text: '', source: '' });
   const [url, setUrl] = useState('');
   const [found, setFound] = useState(null);
+  const { preview, start, clear } = usePreview();
   const { busy, act, errorBox } = useAct();
   const keep = (c) => act(async () => { await invoke('addClaim', { claim: c }); setFound(found.filter((x) => x !== c)); await reload(); });
   return (
@@ -119,13 +149,18 @@ function AddPromises({ reload }) {
       ) : null}
       <Stack space="space.100">
         <Heading size="small">Add a promise</Heading>
-        <Text size="small" color="color.text.subtle">A new promise is checked against all open work right away.</Text>
+        <Text size="small" color="color.text.subtle">A new promise is checked against all open work right away. Being asked to sign something new? Try it first, and see which open work would break it.</Text>
         <TextArea aria-label="Promise wording" placeholder="The exact wording, e.g. Customer data is stored only in the EU." value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} />
         <Inline space="space.100">
           <Textfield aria-label="Document" placeholder="Document, e.g. DPA v3" value={draft.source} onChange={(e) => setDraft({ ...draft, source: e.target.value })} />
           <Textfield aria-label="Section" placeholder="Section, e.g. §4.2" value={draft.section} onChange={(e) => setDraft({ ...draft, section: e.target.value })} />
           <Button appearance="primary" isDisabled={busy || !draft.text || !draft.source} onClick={() => act(async () => { await invoke('addClaim', { claim: draft }); setDraft({ text: '', source: '', section: '' }); await reload(); })}>Add</Button>
+          <Button isDisabled={busy || !draft.text || !draft.source || preview?.status === 'running'} onClick={() => act(() => start(draft))}>Try it first</Button>
         </Inline>
+        {preview?.status === 'running' ? <Inline space="space.100" alignBlock="center"><Spinner size="small" /><Text>Trying this promise on all open work…</Text></Inline> : null}
+        {preview?.status === 'done' ? (
+          <Box xcss={panel}><Preview isNew result={preview} busy={busy} onCancel={clear} onSave={() => act(async () => { await invoke('applyPreview', { id: preview.id }); clear(); setDraft({ text: '', source: '', section: '' }); await reload(); })} /></Box>
+        ) : null}
       </Stack>
       <Stack space="space.100">
         <Heading size="small">Import from a Confluence page</Heading>
@@ -161,7 +196,7 @@ export function Promises({ data, reload }) {
       {claim ? <EditPromise key={claim.id} claim={claim} close={() => setEditing(null)} reload={reload} /> : null}
       <DynamicTable
         rowsPerPage={20}
-        head={head('Promise', 'Source', 'Standing', 'Customers', 'Owner', '')}
+        head={head('Promise', 'Source', 'Standing', 'Customers', 'Work held', 'Owner', '')}
         rows={data.claims.map((c) => ({
           key: c.id,
           cells: [
@@ -175,6 +210,7 @@ export function Promises({ data, reload }) {
               </Stack>
             )),
             cell('k', String(c.signed)),
+            cell('w', c.cost.items ? `${c.cost.items} ${c.cost.items === 1 ? 'item' : 'items'}, ${c.cost.days} ${c.cost.days === 1 ? 'day' : 'days'}` : ''),
             cell('o', c.owner ? <User accountId={c.owner} /> : ''),
             cell('x', data.isAdmin ? actions(c) : ''),
           ],
@@ -187,7 +223,33 @@ export function Promises({ data, reload }) {
 
 const CSV_HELP = 'Columns: name, annual value, notice days, documents (separate with ;) and optional terms, e.g. C02=60; C13=exempt. A customer with the same name is updated.';
 const fromBase64 = (b64) => new TextDecoder().decode(Uint8Array.from(atob(String(b64).split(',').pop()), (c) => c.charCodeAt(0)));
-const terms = (t) => Object.entries(t || {}).map(([id, v]) => (v.exempt ? `${id}: exempt` : `${id}: ${v.noticeDays} days`)).join(', ');
+const terms = (t, claims) => Object.entries(t || {}).map(([id, v]) => {
+  const c = claims.find((x) => x.id === id);
+  return `${c ? `${c.source} ${c.section || ''}`.trim() : id}: ${v.exempt ? 'exempt' : `${v.noticeDays} days`}`;
+}).join(', ');
+
+// Terms one customer negotiated for one promise.
+function OwnTerms({ data, reload }) {
+  const [term, setTerm] = useState({ noticeDays: '' });
+  const { busy, act, errorBox } = useAct();
+  const save = (exempt) => act(async () => { await invoke('setTerm', { customerId: term.customer.value, claimId: term.claim.value, noticeDays: term.noticeDays, exempt }); setTerm({ ...term, noticeDays: '' }); await reload(); });
+  const ready = !busy && term.customer && term.claim;
+  const wide = xcss({ width: '260px' });
+  return (
+    <Stack space="space.100">
+      <Heading size="small">Set a customer's own terms</Heading>
+      <Text size="small" color="color.text.subtle">For a customer who negotiated a different notice period for one promise, or never agreed to it. Save with no days to go back to the standard terms.</Text>
+      {errorBox}
+      <Inline space="space.100" alignBlock="center" shouldWrap>
+        <Box xcss={wide}><Select inputId="term-customer" placeholder="Customer" options={data.customers.map((c) => ({ label: c.name, value: c.id }))} onChange={(customer) => setTerm({ ...term, customer })} /></Box>
+        <Box xcss={wide}><Select inputId="term-claim" placeholder="Promise" options={data.claims.map((c) => ({ label: `${c.source} ${c.section || ''} ${c.topic || ''}`, value: c.id }))} onChange={(claim) => setTerm({ ...term, claim })} /></Box>
+        <Textfield aria-label="Notice in days" placeholder="Notice in days" value={term.noticeDays} onChange={(e) => setTerm({ ...term, noticeDays: e.target.value })} />
+        <Button isDisabled={!ready} onClick={() => save(false)}>Save notice</Button>
+        <Button appearance="subtle" isDisabled={!ready} onClick={() => save(true)}>Exempt</Button>
+      </Inline>
+    </Stack>
+  );
+}
 
 export function Customers({ data, reload }) {
   const [csv, setCsv] = useState('');
@@ -204,9 +266,10 @@ export function Customers({ data, reload }) {
         head={head('Customer', 'Annual value', 'Signed', 'Notice', 'Own terms', '')}
         rows={data.customers.map((c) => ({
           key: c.id,
-          cells: [cell('n', c.name), cell('a', money(c.arr)), cell('d', (c.documents || []).join(', ')), cell('p', `${c.noticeDays} days`), cell('t', terms(c.terms)), cell('x', remove(c))],
+          cells: [cell('n', c.name), cell('a', money(c.arr)), cell('d', (c.documents || []).join(', ')), cell('p', `${c.noticeDays} days`), cell('t', terms(c.terms, data.claims)), cell('x', remove(c))],
         }))}
       />
+      {data.customers.length && data.claims.length ? <OwnTerms data={data} reload={reload} /> : null}
       <Stack space="space.100">
         <Heading size="small">Import customers from CSV</Heading>
         <Text size="small" color="color.text.subtle">{CSV_HELP}</Text>

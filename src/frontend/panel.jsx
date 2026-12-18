@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, { Box, Button, Inline, Link, Lozenge, SectionMessage, Spinner, Stack, Strong, Text, TextArea, User, xcss } from '@forge/react';
-import { invoke } from '@forge/bridge';
+import { invoke, view as jiraView } from '@forge/bridge';
 
 const money = (n) => `$${Math.round(n).toLocaleString('en-US')}`;
 const VERDICT = {
@@ -13,6 +13,7 @@ const IMPACT = {
   minor: { label: 'Minor: may break a promise', appearance: 'moved' },
   patch: { label: 'Patch: no promise affected', appearance: 'success' },
 };
+const DUE = { redesign: 'Design change due', revise: 'Promise revision due' };
 const day = (iso) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
 const card = xcss({ borderColor: 'color.border', borderWidth: 'border.width', borderStyle: 'solid', borderRadius: 'border.radius', padding: 'space.150' });
 const quote = xcss({ borderLeftColor: 'color.border.bold', borderLeftWidth: 'border.width.outline', borderLeftStyle: 'solid', paddingLeft: 'space.100' });
@@ -37,7 +38,7 @@ function Finding({ f, onDecide, onReopen, busy }) {
         <Text>{f.why}</Text>
         {f.question ? <Text><Strong>To settle it:</Strong> {f.question}</Text> : null}
         {f.needsReview ? <Text color="color.text.subtle" size="small">Benar could not find the quoted words, so a person has to confirm this one.</Text> : null}
-        {f.verdict === 'unsure' && !f.needsReview ? <Text color="color.text.subtle" size="small">{f.ruleOnly ? 'Found by a region rule, not by the model. It does not block the work item.' : 'Benar could not find the quoted words, so it does not block on this one.'}</Text> : null}
+        {f.verdict === 'unsure' && !f.needsReview ? <Text color="color.text.subtle" size="small">{f.ruleOnly ? 'Found by a rule, not by the model. It does not block the work item.' : 'Benar could not find the quoted words, so it does not block on this one.'}</Text> : null}
         {f.exposure.count ? (
           <Text size="small" color="color.text.subtle">
             {f.exposure.count} customers signed this · {money(f.exposure.arr)} annual contract value · longest notice {f.exposure.noticeDays} days
@@ -45,7 +46,7 @@ function Finding({ f, onDecide, onReopen, busy }) {
         ) : null}
         {f.decision ? (
           <Inline space="space.100" alignBlock="center" shouldWrap>
-            <Lozenge appearance="success">{f.decision.label}</Lozenge>
+            <Lozenge appearance={DUE[f.decision.type] ? 'moved' : 'success'}>{DUE[f.decision.type] || f.decision.label}</Lozenge>
             <User accountId={f.decision.by} />
             <Text size="small">{new Date(f.decision.at).toLocaleString()}</Text>
             {f.decision.taskKey ? <Text size="small">Task <Link href={`/browse/${f.decision.taskKey}`}>{f.decision.taskKey}</Link></Text> : null}
@@ -81,6 +82,37 @@ function Finding({ f, onDecide, onReopen, busy }) {
   );
 }
 
+// Exact word changes that keep the promises, already checked by Benar. Nothing is written until someone applies them.
+function SafeVersion({ busy, act, onApplied }) {
+  const [result, setResult] = useState(null);
+  const [asking, setAsking] = useState(false);
+  const ask = () => act(async () => { setAsking(true); try { setResult(await invoke('suggest')); } finally { setAsking(false); } });
+  const apply = () => act(async () => { await invoke('applySuggestion'); setResult(null); onApplied(); });
+  if (asking) return <Inline space="space.100" alignBlock="center"><Spinner size="small" /><Text>Writing a safe version and checking it against every promise…</Text></Inline>;
+  if (!result) return <Inline><Button onClick={ask} isDisabled={busy}>Suggest a safe version</Button></Inline>;
+  if (!result.edits.length) return <SectionMessage appearance="information" title="No safe version found"><Text>The goal of this work item is what conflicts with the promise. Notify customers or revise the promise instead.</Text></SectionMessage>;
+  return (
+    <Box xcss={card}>
+      <Stack space="space.100">
+        <Text weight="semibold">A safe version of this work item</Text>
+        {result.edits.map((e) => (
+          <Stack key={e.find} space="space.050">
+            <Text><Lozenge appearance="removed">Now</Lozenge> {e.find}</Text>
+            <Text><Lozenge appearance="success">Safe</Lozenge> {e.replace}</Text>
+          </Stack>
+        ))}
+        {result.remaining.length
+          ? <SectionMessage appearance="warning" title="Still conflicts">{result.remaining.map((r) => <Text key={r.source}>{`${r.source}: ${r.why}`}</Text>)}</SectionMessage>
+          : <Text color="color.text.success">Benar checked this version: no promise is affected.</Text>}
+        <Inline space="space.100">
+          <Button appearance={result.remaining.length ? 'default' : 'primary'} onClick={apply} isDisabled={busy}>Apply to the work item</Button>
+          <Button appearance="subtle" onClick={() => setResult(null)} isDisabled={busy}>Dismiss</Button>
+        </Inline>
+      </Stack>
+    </Box>
+  );
+}
+
 function App() {
   const [view, setView] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -110,6 +142,8 @@ function App() {
   if (!view) return <Spinner label="Loading Benar" />;
   const checking = view.pending || (waitingSince && view.checkedAt < waitingSince);
   const open = (view.findings || []).filter((f) => f.open);
+  const due = (view.findings || []).filter((f) => DUE[f.decision?.type]);
+  const applied = () => { setWaitingSince(new Date().toISOString()); load(); jiraView.refresh().catch(() => {}); };
 
   return (
     <Stack space="space.200">
@@ -121,6 +155,12 @@ function App() {
       ) : open.length ? (
         <SectionMessage appearance="error" title={`If this ships as written, ${open.length} ${open.length === 1 ? 'promise' : 'promises'} to customers ${open.length === 1 ? 'becomes' : 'become'} untrue`}>
           <Text>{view.total.count} customers · {money(view.total.arr)} annual contract value · longest notice period {view.total.noticeDays} days. Decide what happens to each promise before this work item can be done.</Text>
+        </SectionMessage>
+      ) : due.length ? (
+        <SectionMessage appearance="warning" title={due.some((f) => f.decision.type === 'redesign') ? 'Waiting for the design change' : 'Waiting for the promise to be revised'}>
+          <Text>{due.some((f) => f.decision.type === 'redesign')
+            ? 'This work item still describes the version that breaks the promise. Edit it, and Benar checks it again. It stays blocked until then.'
+            : 'The promise still has its old wording. Save the new wording on the Benar page, and Benar checks this work item against it. It stays blocked until then.'}</Text>
         </SectionMessage>
       ) : view.shipping.waiting ? (
         <SectionMessage appearance="warning" title={`Can ship on ${day(view.shipping.shipAfter)} at the earliest, if the notice goes out today`}>
@@ -134,12 +174,13 @@ function App() {
         <SectionMessage appearance="success" title="No promise affected"><Text>Checked against {view.claimCount} promises.</Text></SectionMessage>
       )}
       {checking ? null : (view.findings || []).map((f) => <Finding key={f.claimId} f={f} onDecide={decide} onReopen={reopen} busy={busy} />)}
+      {!checking && (open.length || due.some((f) => f.decision.type === 'redesign')) ? <SafeVersion key={view.checkedAt} busy={busy} act={act} onApplied={applied} /> : null}
       <Inline space="space.100" alignBlock="center" spread="space-between" shouldWrap>
         <Inline space="space.100" alignBlock="center" shouldWrap>
           {view.impact && !checking ? <Lozenge appearance={IMPACT[view.impact].appearance}>{IMPACT[view.impact].label}</Lozenge> : null}
           <Text size="small" color="color.text.subtle">{view.checkedAt ? `Checked ${new Date(view.checkedAt).toLocaleString()}` : ''}</Text>
         </Inline>
-        <Button appearance="subtle" onClick={recheck} isDisabled={busy || checking}>Check again</Button>
+        <Button appearance="subtle" onClick={recheck} isDisabled={busy}>Check again</Button>
       </Inline>
     </Stack>
   );
