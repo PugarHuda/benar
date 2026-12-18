@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, strongest, verifyConflicts, daysIn } from './check.js';
+import { parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, strongest, raisedInComments, verifyConflicts, daysIn } from './check.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
 import { SAMPLE_CLAIMS } from './sample.js';
@@ -189,4 +189,13 @@ test('a second look can add or raise a finding, never drop or soften one', () =>
   assert.deepEqual([said('customer dumps too'), said('us-east-1')], ['customer dumps too', undefined]);
   assert.equal(strongest([f('C1', 'at_risk')], [f('C1', 'breaks')])[0].verdict, 'breaks');
   assert.equal(strongest([f('C1', 'unsure', { needsReview: true })], [f('C1', 'at_risk')])[0].needsReview, true);
+});
+
+test('what a comment brought up stands, unless the promise no longer says it', () => {
+  const f = { claimId: 'C1', verdict: 'breaks', changeQuote: 'run it in Virginia', claimQuote: 'in the EU', quotesVerified: true, decision: {}, since: 'x' };
+  const again = (x, promise) => raisedInComments([{ ...f, ...x }], 'Speed up exports', [{ id: 'C1', text: promise }]).map((r) => r.changeQuote);
+  assert.deepEqual(again({}, 'Data stays in the EU.'), ['run it in Virginia']);
+  assert.deepEqual(again({ changeQuote: 'Speed up exports', also: 'run it in Virginia' }, 'Data stays in the EU.'), ['run it in Virginia']);
+  assert.deepEqual(again({ changeQuote: 'Speed up exports' }, 'Data stays in the EU.'), []);
+  assert.deepEqual(again({}, 'Data may go anywhere.'), []);
 });

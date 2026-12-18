@@ -2,7 +2,7 @@
 import { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { chat } from '@forge/llm';
-import { MODEL, buildMessages, parseReply, FINDINGS_SCHEMA, EDITS_SCHEMA, verifyFindings, exposure, isOpen, isHeld, isLive, applyRules, applyEdits, strongest, adfToText, norm, shipping, addDays, impact, keywordBaseline } from './check.js';
+import { MODEL, buildMessages, parseReply, FINDINGS_SCHEMA, EDITS_SCHEMA, verifyFindings, exposure, isOpen, isHeld, isLive, applyRules, applyEdits, strongest, raisedInComments, adfToText, norm, shipping, addDays, impact, keywordBaseline } from './check.js';
 import {
   isGenerated, DAILY_CHECK_LIMIT, listClaims, listCustomers, listStates, getState, putState, claimsVersion, bumpClaimsVersion, textHash,
   useCheckBudget, audit, jira, isAdmin, fetchIssues, readIssue, readComments, markPending, setIssueProperty, createLinkedTask, para, newId,
@@ -57,7 +57,8 @@ function carryOver(findings, prev, hash, claims, text) {
   return findings.map((f) => {
     const old = before.get(f.claimId);
     const d = old?.decision;
-    const seen = (q) => [text, old?.changeQuote, old?.also].some((t) => norm(t).includes(norm(q)));
+    // Words from a comment must be exactly the ones decided on; part of them could be a new comment saying something else.
+    const seen = (q) => norm(text).includes(norm(q)) || [old?.changeQuote, old?.also].some((t) => norm(t) === norm(q));
     const sameEvidence = f.ruleOnly || !f.quotesVerified || [f.changeQuote, f.also].every((q) => !q || seen(q));
     return { ...f, since: old?.since || new Date().toISOString(), ...(d && d.hash === hash && d.claimText === wording.get(f.claimId) && sameEvidence ? { decision: d } : {}) };
   });
@@ -78,7 +79,7 @@ export async function checkIssue(issueKey, { force = false } = {}) {
   const prev = await getState(issueKey);
   const hash = textHash(issue.text);
   const version = await claimsVersion();
-  const same = prev?.hash === hash;
+  const same = Boolean(prev) && (prev.hash === hash || prev.waiting === hash);
   // ponytail: a comment posted in the seconds between an edit and its check is missed; the next comment or edit picks it up
   const textAt = same ? prev.textAt || prev.checkedAt : prev ? new Date().toISOString() : issue.created;
   const comments = await readComments(issueKey, textAt);
@@ -93,7 +94,7 @@ export async function checkIssue(issueKey, { force = false } = {}) {
     state.note = 'No promises yet. Add them on the Benar page.';
   } else if (!(await useCheckBudget())) {
     if (same && prev.claimsVersion === version) return prev; // only a comment is new; the checked text still stands
-    state = { ...(prev || state), hash: null, note: `Daily check limit (${DAILY_CHECK_LIMIT}) reached; checks resume tomorrow. The workflow gate stays closed until this work item is checked.` };
+    state = { ...(same ? prev : state), hash: null, waiting: hash, note: `Daily check limit (${DAILY_CHECK_LIMIT}) reached; checks resume tomorrow. The workflow gate stays closed until this work item is checked.` };
     await putState(state);
     return state; // issue property keeps pending: true
   } else {
@@ -101,7 +102,7 @@ export async function checkIssue(issueKey, { force = false } = {}) {
     const known = comments && same && prev.claimsVersion === version ? { findings: prev.findings.map(({ decision: _d, since: _s, ...f }) => f) } : null;
     if (comments && !known) await useCheckBudget(); // judged twice
     const { findings, usage } = await judgePlan(issue.text, comments, claims, known);
-    state.findings = findings;
+    state.findings = same ? strongest(findings, raisedInComments(prev.findings, issue.text, claims), issue.text) : findings;
     state.usage = usage;
   }
   state.findings = carryOver(state.findings, prev, hash, claims, issue.text);

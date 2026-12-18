@@ -159,16 +159,22 @@ export function applyEdits(summary, description, edits) {
 // Findings about the text on its own, and about the text with its comments: one per promise, the more serious one.
 // Words from a comment are kept as `also` when the text's own finding wins, so a new problem is never hidden behind it.
 const weight = (f) => (f.needsReview ? 2.5 : RANK[f.verdict]);
+const saidInComment = (f, quote, text) => Boolean(quote) && f.quotesVerified && !f.ruleOnly && !norm(text).includes(norm(quote));
 export function strongest(first, second, text) {
   const best = new Map(first.map((f) => [f.claimId, f]));
   for (const f of second) {
     const was = best.get(f.claimId);
-    const fromComment = f.quotesVerified && !f.ruleOnly && !norm(text).includes(norm(f.changeQuote));
     if (!was || weight(f) > weight(was)) best.set(f.claimId, f);
-    else if (fromComment) best.set(f.claimId, { ...was, also: f.changeQuote });
+    else if (saidInComment(f, f.changeQuote, text) && norm(f.changeQuote) !== norm(was.changeQuote)) best.set(f.claimId, { ...was, also: f.changeQuote });
   }
   return [...best.values()].sort((a, b) => weight(b) - weight(a));
 }
+
+// What comments brought up about this same text in the last check. It stands until the text is edited or someone decides,
+// even if the promises were saved again, a later comment takes it back, or the comment is deleted.
+export const raisedInComments = (findings, text, claims) => findings.flatMap(({ decision: _d, since: _s, also, ...f }) => [f.changeQuote, also]
+  .filter((q) => saidInComment(f, q, text) && norm(claims.find((c) => c.id === f.claimId)?.text).includes(norm(f.claimQuote)))
+  .map((changeQuote) => ({ ...f, changeQuote })));
 
 // ---------- exposure: money and deadlines come from data, never from the model ----------
 // A customer can have its own terms for one promise: { C02: { noticeDays: 60 } } or { C13: { exempt: true } }.
