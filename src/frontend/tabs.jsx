@@ -27,7 +27,12 @@ function Decision({ s }) {
     );
   }
   const [label, appearance] = s.status;
-  return <Lozenge appearance={appearance}>{label}</Lozenge>;
+  return (
+    <Stack space="space.050">
+      <Lozenge appearance={appearance}>{label}</Lozenge>
+      {(s.rollout?.steps || []).map((x) => <Text key={x.day} size="small">{`${x.day}: ${x.names ? x.names.join(', ') : `${x.count} customers`}`}</Text>)}
+    </Stack>
+  );
 }
 
 export function WorkItems({ data, projects }) {
@@ -123,7 +128,28 @@ export function Documents({ data, reload }) {
   );
 }
 
-export function Questionnaire() {
+// An answer sent to a customer is a promise. Admins record it, and Benar judges open work against it from then on.
+function RecordAnswer({ a, data }) {
+  const [own, setOwn] = useState('');
+  const [customer, setCustomer] = useState(null);
+  const [done, setDone] = useState(false);
+  const { busy, act, errorBox } = useAct();
+  if (!data.isAdmin) return null;
+  if (done) return <Lozenge appearance="success">Recorded as a promise</Lozenge>;
+  const answer = a.basis.length ? a.answer : own;
+  return (
+    <Stack space="space.100">
+      {errorBox}
+      {a.basis.length ? null : <TextArea aria-label="Your answer" placeholder="Write the answer you send. Once recorded, it is a promise Benar checks work against." defaultValue={own} onChange={(e) => setOwn(e.target.value)} />}
+      <Inline space="space.100" alignBlock="center">
+        <Box xcss={xcss({ width: '260px' })}><Select inputId={`answer-customer-${a.question.slice(0, 30).replace(/\W/g, '')}`} placeholder="Sent to (optional)" isClearable options={data.customers.map((c) => ({ label: c.name, value: c.id }))} onChange={setCustomer} /></Box>
+        <Button isDisabled={busy || answer.trim().length < 8} onClick={() => act(async () => { await invoke('recordAnswer', { question: a.question, answer, customerId: customer?.value }); setDone(true); })}>Record as sent</Button>
+      </Inline>
+    </Stack>
+  );
+}
+
+export function Questionnaire({ data }) {
   const [text, setText] = useState('');
   const [answers, setAnswers] = useState(null);
   const { busy, act, errorBox } = useAct();
@@ -144,6 +170,7 @@ export function Questionnaire() {
                 {a.changing.map((w) => <Text key={w.issueKey}><Link href={`/browse/${w.issueKey}`}>{`${w.issueKey} ${w.summary}`}</Link></Text>)}
               </SectionMessage>
             ) : null}
+            <RecordAnswer a={a} data={data} />
           </Stack>
         </Box>
       ))}

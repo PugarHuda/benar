@@ -44,4 +44,7 @@ Closest Codegeist 2026 entries track promise *dates* (RippleGuard, Kept) or cont
 - Anyone who can see a work item can comment on it, so comments may add findings but never remove one.
 - Suggestions are exact word replacements, applied by code and judged again. The model never writes to Jira.
 - Durations only confirm a finding of the model. Numbers of days are too common in ordinary work items to raise one alone.
+- The gate reads Benar's storage through a validator function, not the issue property: anyone who can edit a work item can change that property. The property stays for JQL.
+- An edit that clears a finding is recorded and the promise owner is told, so rewording a work item until Benar is quiet is visible.
+- Notify customers also gives a rollout in steps per customer notice period; questionnaire answers that are sent become promises; checks from Rovo and MCP leave receipts.
 - Still out of scope: contract PDFs (needs a parser in the app), watching vendor web pages (data would leave Atlassian), Teamwork Graph (needs new permissions).

@@ -83,6 +83,21 @@ function Finding({ f, onDecide, onReopen, busy }) {
   );
 }
 
+// Who can get the change when: customers not bound by the promise at once, the others as their own notice ends.
+function Rollout({ r }) {
+  if (!r?.steps.length) return null;
+  return (
+    <Box xcss={card}>
+      <Stack space="space.050">
+        <Text weight="semibold">Roll it out in steps</Text>
+        {r.now.count ? <Text size="small">{`Now: ${r.now.count} customers not bound by this promise · ${money(r.now.arr)}`}</Text> : null}
+        {r.steps.map((s) => <Text key={s.day} size="small">{`${day(s.day)}: ${s.count} more ${s.count === 1 ? 'customer' : 'customers'} · ${money(s.arr)}`}</Text>)}
+        <Text size="small" color="color.text.subtle">Dates count from the day the notice goes out. Use them for a feature flag per customer; the work item is done when the last step is.</Text>
+      </Stack>
+    </Box>
+  );
+}
+
 // Exact word changes that keep the promises, already checked by Benar. Nothing is written until someone applies them.
 function SafeVersion({ busy, act, onApplied }) {
   const [result, setResult] = useState(null);
@@ -174,6 +189,7 @@ function App() {
       ) : (
         <SectionMessage appearance="success" title="No promise affected"><Text>Checked against {view.claimCount} promises.</Text></SectionMessage>
       )}
+      {checking ? null : <Rollout r={view.rollout} />}
       {checking ? null : (view.findings || []).map((f) => <Finding key={f.claimId} f={f} onDecide={decide} onReopen={reopen} busy={busy} />)}
       {!checking && (open.length || due.some((f) => f.decision.type === 'redesign')) ? <SafeVersion key={view.checkedAt} busy={busy} act={act} onApplied={applied} /> : null}
       <Inline space="space.100" alignBlock="center" spread="space-between" shouldWrap>

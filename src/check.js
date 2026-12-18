@@ -274,6 +274,51 @@ export function gateProperty(state) {
   return { open: state.findings.filter(isOpen).length, impact: impact(state.findings), checkedAt: state.checkedAt, ...(due ? { due } : {}), ...(waiting ? { waiting } : {}), ...(shipAfter ? { shipAfter } : {}) };
 }
 
+// The workflow gate, decided from Benar's own storage. The issue property is only for JQL: anyone who can edit a work
+// item can overwrite or delete it, so the gate never reads it. `currentHash` is the hash of the text as it is now.
+export function gateVerdict(state, currentHash, now = new Date()) {
+  const block = (errorMessage) => ({ result: false, errorMessage: `Benar: ${errorMessage}` });
+  if (!state) return { result: true }; // never seen by Benar: it predates the install
+  if (!state.hash || state.hash !== currentHash) return block('the latest edit has not been checked yet. Wait for the check to finish, or select Check again in the Benar panel.');
+  const p = gateProperty(state);
+  if (p.open) return block('this work item would make a promise to customers untrue. Open the Benar panel and record a decision for each finding.');
+  if (p.due === 'redesign') return block('the design change has not been made yet. Edit this work item so that it no longer breaks the promise. Benar then checks it again.');
+  if (p.due === 'revise') return block('the promise has not been revised yet. Save its new wording on the Benar page first.');
+  if (p.waiting) return block('customers have not been notified yet. Send the notice and move its task to Done first.');
+  if (p.shipAfter && new Date(p.shipAfter) > now) return block(`the customer notice period is still running. Earliest ship date: ${p.shipAfter.slice(0, 10)}.`);
+  return { result: true };
+}
+
+// Findings that held the work before an edit and are gone after it. Fine when the plan changed, but someone should see it.
+export const clearedByEdit = (before, after) => (before || []).filter((f) => isHeld(f) && !after.some((g) => g.claimId === f.claimId && isHeld(g)));
+
+// ---------- rolling out in steps ----------
+// A notice period runs per customer. Customers not bound by the promise can get the change now; each bound customer
+// can get it when its own notice ends. The work item is done when the last one can.
+export function rollout(findings, claims, customers, now = new Date()) {
+  const notices = findings.filter((f) => f.decision?.type === 'notify');
+  if (!notices.length) return null;
+  const when = new Map();
+  for (const f of notices) {
+    const start = f.decision.sentAt || now.toISOString();
+    for (const cu of exposure([f.claimId], claims, customers).customers) {
+      const day = addDays(start, cu.noticeDays).slice(0, 10);
+      if (!when.has(cu.id) || when.get(cu.id).day < day) when.set(cu.id, { ...cu, day });
+    }
+  }
+  const steps = new Map();
+  for (const cu of when.values()) {
+    const s = steps.get(cu.day) || { day: cu.day, count: 0, arr: 0, names: [] };
+    steps.set(cu.day, { ...s, count: s.count + 1, arr: s.arr + cu.arr, names: [...s.names, cu.name] });
+  }
+  const free = customers.filter((cu) => !when.has(cu.id));
+  return {
+    now: { count: free.length, arr: free.reduce((n, cu) => n + (cu.arr || 0), 0), names: free.map((cu) => cu.name) },
+    steps: [...steps.values()].sort((a, b) => a.day.localeCompare(b.day)),
+  };
+}
+export const rolloutWithoutNames = (r) => r && { now: { count: r.now.count, arr: r.now.arr }, steps: r.steps.map(({ names: _n, ...s }) => s) };
+
 // ---------- standing: is each promise still safe from the work in flight? ----------
 export function claimStanding(claimId, states) {
   const found = states.flatMap((s) => s.findings.filter((f) => f.claimId === claimId));

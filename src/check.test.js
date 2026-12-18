@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, strongest, raisedInComments, verifyConflicts, daysIn } from './check.js';
+import { parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames } from './check.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
 import { SAMPLE_CLAIMS } from './sample.js';
@@ -200,4 +200,42 @@ test('what a comment brought up stands, unless the promise no longer says it', (
   assert.deepEqual(again({ changeQuote: 'Speed up exports', also: ['run it in Virginia'] }, 'Data stays in the EU.'), ['run it in Virginia']);
   assert.deepEqual(again({ changeQuote: 'Speed up exports' }, 'Data stays in the EU.'), []);
   assert.deepEqual(again({}, 'Data may go anywhere.'), []);
+});
+
+test('the gate trusts only its own record: unchecked edits, open findings and running notices block', () => {
+  const now = new Date('2027-01-01T00:00:00Z');
+  const open = { hash: 'h1', findings: [{ claimId: 'C1', verdict: 'breaks' }] };
+  assert.equal(gateVerdict(undefined, 'h1').result, true);
+  assert.match(gateVerdict(open, 'h1').errorMessage, /record a decision/);
+  assert.match(gateVerdict({ ...open, findings: [] }, 'h2').errorMessage, /not been checked/);
+  assert.match(gateVerdict({ hash: null, waiting: 'h1', findings: [] }, 'h1').errorMessage, /not been checked/);
+  assert.equal(gateVerdict({ hash: 'h1', findings: [] }, 'h1').result, true);
+  const notified = (sentAt) => ({ hash: 'h1', findings: [{ claimId: 'C1', verdict: 'breaks', decision: { type: 'notify', at: '2026-12-01T00:00:00Z', sentAt, noticeDays: 60 } }] });
+  assert.match(gateVerdict(notified(undefined), 'h1', now).errorMessage, /not been notified/);
+  assert.match(gateVerdict(notified('2026-12-01T00:00:00Z'), 'h1', now).errorMessage, /2027-01-30/);
+  assert.equal(gateVerdict(notified('2026-10-01T00:00:00Z'), 'h1', now).result, true);
+  assert.match(gateVerdict({ hash: 'h1', findings: [{ claimId: 'C1', verdict: 'breaks', decision: { type: 'redesign' } }] }, 'h1').errorMessage, /design change/);
+});
+
+test('an edit that makes a held finding disappear is reported', () => {
+  const held = { claimId: 'C1', verdict: 'breaks' };
+  assert.deepEqual(clearedByEdit([held, { claimId: 'C2', verdict: 'unsure' }], []).map((f) => f.claimId), ['C1']);
+  assert.deepEqual(clearedByEdit([held], [{ claimId: 'C1', verdict: 'at_risk' }]), []);
+  assert.deepEqual(clearedByEdit([{ ...held, decision: { type: 'not_affected' } }], []), []);
+  assert.deepEqual(clearedByEdit(undefined, []), []);
+});
+
+test('rollout: unbound customers now, each bound customer when its own notice ends', () => {
+  const customers = [
+    { id: 'K1', name: 'A', arr: 100, noticeDays: 30, documents: ['DPA v3'] },
+    { id: 'K2', name: 'B', arr: 200, noticeDays: 90, documents: ['DPA v3'] },
+    { id: 'K3', name: 'C', arr: 50, noticeDays: 90, documents: ['Security Addendum'] },
+    { id: 'K4', name: 'D', arr: 10, noticeDays: 30, documents: ['DPA v3'], terms: { C1: { exempt: true } } },
+  ];
+  const f = { claimId: 'C1', verdict: 'breaks', decision: { type: 'notify', at: '2027-01-01T00:00:00Z', sentAt: '2027-01-01T00:00:00Z', noticeDays: 90 } };
+  const r = rollout([f], claims, customers);
+  assert.deepEqual(r.now, { count: 2, arr: 60, names: ['C', 'D'] });
+  assert.deepEqual(r.steps.map((s) => [s.day, s.count, s.arr]), [['2027-01-31', 1, 100], ['2027-04-01', 1, 200]]);
+  assert.equal(rolloutWithoutNames(r).steps[0].names, undefined);
+  assert.equal(rollout([{ claimId: 'C1', verdict: 'breaks' }], claims, customers), null);
 });

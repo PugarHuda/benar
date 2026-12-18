@@ -75,7 +75,7 @@ function App() {
         <TabPanel><Box xcss={tab}><Promises data={data} reload={reload} /></Box></TabPanel>
         <TabPanel><Box xcss={tab}><Documents data={data} reload={reload} /></Box></TabPanel>
         <TabPanel><Box xcss={tab}><Customers data={data} reload={reload} /></Box></TabPanel>
-        <TabPanel><Box xcss={tab}><Questionnaire /></Box></TabPanel>
+        <TabPanel><Box xcss={tab}><Questionnaire data={data} /></Box></TabPanel>
         <TabPanel><Box xcss={tab}><Audit data={data} /></Box></TabPanel>
         <TabPanel><Box xcss={tab}><Accuracy data={data} reload={reload} /></Box></TabPanel>
       </Tabs>

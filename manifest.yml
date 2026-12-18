@@ -31,20 +31,7 @@ modules:
       name: Benar promise gate
       description: Blocks the transition while Benar has an open finding about a
         promise to customers on this work item.
-      expression: >-
-        let p = issue.properties?.benar;
-        p == null || (p.pending != true && p.open == 0 && p.waiting != true &&
-        p.due == null && (p.shipAfter == null || new Date(p.shipAfter) <= new Date()))
-      errorMessage:
-        expression: >-
-          let p = issue.properties?.benar;
-          p == null ? "Benar: not checked yet." :
-          p.pending == true ? "Benar: the latest edit has not been checked yet. Wait for the check to finish, or select Check again in the Benar panel." :
-          p.open > 0 ? "Benar: this work item would make a promise to customers untrue. Open the Benar panel and record a decision for each finding." :
-          p.due == "redesign" ? "Benar: the design change has not been made yet. Edit this work item so that it no longer breaks the promise. Benar then checks it again." :
-          p.due == "revise" ? "Benar: the promise has not been revised yet. Save its new wording on the Benar page first." :
-          p.waiting == true ? "Benar: customers have not been notified yet. Send the notice and move its task to Done first." :
-          "Benar: the customer notice period is still running. Earliest ship date: " + p.shipAfter.slice(0, 10) + "."
+      function: gate
       projectTypes: [ 'company-managed', 'team-managed' ]
   trigger:
     - key: benar-issue-events
@@ -112,6 +99,7 @@ modules:
         - find-promises
         - list-open-decisions
         - answer-questionnaire
+        - get-check-receipt
   rovo:mcp:
     - key: benar-mcp
       name: Benar promise check
@@ -121,6 +109,7 @@ modules:
         - find-promises
         - list-open-decisions
         - answer-questionnaire
+        - get-check-receipt
   action:
     - key: check-planned-change
       name: Check a planned change
@@ -128,7 +117,8 @@ modules:
       actionVerb: GET
       description: Before building or approving a change, checks whether it makes a
         written promise to customers untrue. Returns each affected promise, its
-        source, the evidence, and the customers, contract value and notice period.
+        source, the evidence, the customers, contract value and notice period, and a
+        receipt id to quote in the pull request.
       inputs:
         change:
           title: Planned change
@@ -180,7 +170,24 @@ modules:
           type: string
           required: true
           description: One or more questions from the customer, as written.
+    - key: get-check-receipt
+      name: Look up a Benar check
+      function: action-receipt
+      actionVerb: GET
+      description: Looks up an earlier check of a planned change by its receipt id,
+        such as one quoted in a pull request. Returns the exact text that was checked,
+        when and by whom, the verdict, and whether the promises changed since.
+      inputs:
+        receipt:
+          title: Receipt id
+          type: string
+          required: true
+          description: The receipt id from check-planned-change, for example R1A2B3C4D5.
   function:
+    - key: gate
+      handler: index.validateGate
+    - key: action-receipt
+      handler: index.receiptAction
     - key: resolver
       handler: index.handler
     - key: macro-resolver

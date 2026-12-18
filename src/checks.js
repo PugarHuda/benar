@@ -2,7 +2,7 @@
 import { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { chat } from '@forge/llm';
-import { MODEL, buildMessages, parseReply, FINDINGS_SCHEMA, EDITS_SCHEMA, verifyFindings, exposure, isOpen, isHeld, isLive, applyRules, applyEdits, strongest, raisedInComments, adfToText, norm, shipping, addDays, impact, keywordBaseline } from './check.js';
+import { MODEL, buildMessages, parseReply, FINDINGS_SCHEMA, EDITS_SCHEMA, verifyFindings, exposure, isOpen, isHeld, isLive, applyRules, applyEdits, strongest, raisedInComments, adfToText, norm, shipping, addDays, impact, keywordBaseline, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames } from './check.js';
 import {
   isGenerated, DAILY_CHECK_LIMIT, listClaims, listCustomers, listStates, getState, putState, claimsVersion, bumpClaimsVersion, textHash,
   useCheckBudget, audit, jira, isAdmin, fetchIssues, readIssue, readComments, markPending, setIssueProperty, createLinkedTask, para, newId,
@@ -85,7 +85,7 @@ async function checkedBefore(issueKey, hash, version, seen) {
   return v?.hash === hash && v.version === version ? { findings: v.findings } : null;
 }
 
-export async function checkIssue(issueKey, { force = false } = {}) {
+export async function checkIssue(issueKey, { force = false, actor } = {}) {
   if (await isGenerated(issueKey)) return setIssueProperty({ issueKey, findings: [] });
   const issue = await readIssue(issueKey);
   const claims = await listClaims();
@@ -130,10 +130,36 @@ export async function checkIssue(issueKey, { force = false } = {}) {
   // Edited again while we were checking: leave the gate pending for the queued re-check.
   if (textHash((await readIssue(issueKey)).text) === hash) await setIssueProperty(state);
   await watchOwners(issueKey, state.findings, prev, claims);
+  if (prev?.hash && prev.hash !== hash) await reportCleared(issueKey, clearedByEdit(prev.findings, state.findings), claims, issue, actor);
   if (state.findings.some(isOpen)) {
     await audit({ actor: 'Benar', action: 'Checked', issueKey, detail: `${impact(state.findings)}: ${state.findings.filter(isOpen).map((f) => f.claimId).join(', ')}`, evidence: state.findings.filter(isOpen).map((f) => `"${f.changeQuote}"`).join(' | ') });
   }
   return state;
+}
+
+// An edit made a finding go away. That is how "change the design" is meant to work, but rewording a work item until
+// Benar is quiet must not go unseen: it goes into the audit trail, and a comment tells the promise owners.
+async function reportCleared(issueKey, cleared, claims, issue, actor) {
+  if (!cleared.length) return;
+  const lines = cleared.map((f) => {
+    const c = claims.find((x) => x.id === f.claimId);
+    return { f, c, name: c ? `${c.source} ${c.section || ''}`.trim() : f.claimId };
+  });
+  for (const { f, c, name } of lines) {
+    await audit({ actor: actor || 'Jira', action: f.decision?.type === 'redesign' ? 'Design changed: finding cleared by an edit' : 'Finding cleared by an edit', issueKey, promise: c?.text, source: name, detail: `Now: "${issue.summary}"`, evidence: `Was: "${f.changeQuote}"` });
+  }
+  const owners = [...new Set(lines.map((l) => l.c?.owner).filter(Boolean))];
+  const text = `Benar: an edit removed what conflicted with ${lines.map((l) => `${l.name} ("${l.f.changeQuote}")`).join('; ')}. A new check finds no conflict, so the work item is no longer held for it. If the plan itself did not change, put the words back or reopen the discussion.`;
+  const body = { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: text.slice(0, 3000) }, ...owners.flatMap((id) => [{ type: 'text', text: ' ' }, { type: 'mention', attrs: { id } }])] }] };
+  await jira(route`/rest/api/3/issue/${issueKey}/comment`, { method: 'POST', body: JSON.stringify({ body }) }).catch((e) => console.warn('comment failed', e.message));
+}
+
+// The workflow validator. It reads Benar's own record and the work item's text as they are now.
+export async function gate(issueKey) {
+  if (await isGenerated(issueKey)) return { result: true };
+  const state = await getState(issueKey);
+  if (!state) return { result: true };
+  return gateVerdict(state, textHash((await readIssue(issueKey)).text));
 }
 
 // ---------- decisions ----------
@@ -171,6 +197,7 @@ export async function issueView(issueKey) {
     affected: hideNames(affected),
     impact: impact(state.findings),
     shipping: shipping(state.findings),
+    rollout: rolloutWithoutNames(rollout(state.findings, claims, customers)),
     claimCount: claims.length,
   };
 }
@@ -200,10 +227,12 @@ export async function decide(issueKey, claimId, type, note, accountId) {
   const decision = { type, label: DECISIONS[type], note: String(note || '').slice(0, 2000), by: accountId, at, hash: state.hash, claimText: claim.text };
   if (type === 'notify') {
     decision.noticeDays = exp.noticeDays;
+    const plan = rollout([{ claimId, decision: { type: 'notify' } }], claims, customers);
     decision.taskKey = await createLinkedTask(issue, `Notify ${exp.count} customers before ${issue.key}: ${claim.source} ${claim.section}`, [
       para(`${issue.key} would change this promise: "${claim.text}" (${claim.source} ${claim.section}).`),
       para(`Send the notice, then move this task to Done. That starts the ${exp.noticeDays}-day notice period. If the notice goes out today, ${issue.key} can ship on ${addDays(at, exp.noticeDays).slice(0, 10)} at the earliest.`),
       para(`${exp.count} customers signed ${claim.source}. Who they are is on the Benar page (Jira admins only), not in this task.`),
+      para(`Roll out in steps, counted from the day the notice goes out: ${plan.now.count} customers who are not bound by this promise can get the change at once; ${plan.steps.map((s) => `${s.count} after ${Math.round((new Date(s.day) - new Date(at.slice(0, 10))) / 86400000)} days`).join(', ')}.`),
       para(`Draft notice: "We plan a change that affects ${claim.source} ${claim.section}. ${f.why} We will make this change no earlier than ${exp.noticeDays} days from this notice. Reply to this message with any questions or objections."`),
     ], claim.owner);
     await kvs.set(`notice:${decision.taskKey}`, { issueKey, claimId });

@@ -4,11 +4,11 @@ import { kvs } from '@forge/kvs';
 import * as checks from './checks.js';
 import * as register from './register.js';
 import { isOpen, statusLabel } from './check.js';
-import { requireAdmin, requireIssue, requireJiraUser, markPending, useCheckBudget, listClaims, listCustomers, getState } from './store.js';
+import { requireAdmin, requireIssue, requireJiraUser, markPending, useCheckBudget, listClaims, listCustomers, getState, claimsVersion, audit, newId, textHash } from './store.js';
 
 const queue = new Queue({ key: 'benar-checks' });
 const job = (body) => queue.push({ body });
-const check = (issueKey, force = false) => job({ type: 'check', issueKey, force });
+const check = (issueKey, force = false, actor) => job({ type: 'check', issueKey, force, ...(actor ? { actor } : {}) });
 
 // ---------- work item panel ----------
 const resolver = new Resolver();
@@ -74,6 +74,13 @@ admin('extractFromPage', (p) => register.extractFromPage(p.url));
 admin('importCustomers', (p, actor) => register.importCustomers(p.csv, actor));
 admin('setTerm', (p, actor) => register.setTerm(p, actor));
 admin('findConflicts', () => register.findConflicts());
+// An answer sent to a customer is a promise too: record it, bind the customer to it, and judge open work against it.
+admin('recordAnswer', async (p, actor) => {
+  const claim = await register.recordAnswer(p, actor);
+  const id = await checks.startPreview(claim, { apply: true, actor });
+  await job({ type: 'preview', id });
+  return { id: claim.id };
+});
 admin('deleteCustomer', (p, actor) => register.deleteCustomer(p.id, actor));
 admin('checkOpenWork', async (p) => {
   const keys = await register.openWorkIn(p.projectKey);
@@ -131,7 +138,17 @@ export async function onIssueEvent(event) {
   const created = event.eventType === 'avi:jira:created:issue';
   if (!created && !changed.includes('summary') && !changed.includes('description')) return;
   await markPending(key);
-  await check(key);
+  await check(key, false, event.atlassianId);
+}
+
+// The workflow gate. Fails closed: if Benar cannot tell, the work item waits.
+export async function validateGate(args) {
+  try {
+    return await checks.gate(args.issue.key);
+  } catch (e) {
+    console.warn('gate failed', e.message);
+    return { result: false, errorMessage: 'Benar could not check this work item just now. Try again in a minute.' };
+  }
 }
 
 export const onPageEvent = (event) => register.pageUpdated(event.content?.id);
@@ -143,7 +160,7 @@ export async function onJob({ body }) {
   if (body.type === 'cleanup') return checks.dropRemovedPromises();
   if (body.type === 'benchmark') return register.benchmark(body.full);
   try {
-    return await checks.checkIssue(body.issueKey, { force: body.force });
+    return await checks.checkIssue(body.issueKey, { force: body.force, actor: body.actor });
   } catch (e) {
     if (!e.quota) throw e;
     // Try again when the hour is over. Forge delays a job by 15 minutes at most, so this can take a few rounds.
@@ -174,14 +191,29 @@ const brief = ({ findings, affected }) => ({
   longest_notice_days: affected.noticeDays,
 });
 
-export async function checkChangeAction(payload) {
+// Every check through Rovo or MCP leaves a receipt: the exact text, the verdict and the promises it was checked against.
+// A coding agent puts its id in the pull request, and a reviewer looks it up.
+export async function checkChangeAction(payload, context) {
   const text = String(payload.change || '').trim().slice(0, 12000);
   if (text.length < 10) return { error: 'Describe the planned change in a sentence or more.' };
   const [claims, customers] = await Promise.all([listClaims(), listCustomers()]);
   if (!claims.length) return { error: 'No promises recorded yet. Add them on the Benar page in Jira.' };
   if (!(await useCheckBudget())) return { error: 'Benar has reached its daily check limit on this site. Try again tomorrow.' };
   const { findings } = await checks.judge(text, claims);
-  return brief(checks.withExposure(findings, claims, customers));
+  const result = brief(checks.withExposure(findings, claims, customers));
+  const receipt = newId('R');
+  const by = context?.principal?.accountId || null;
+  await kvs.set(`receipt:${receipt}`, { receipt, at: new Date().toISOString(), by, change: text, textHash: textHash(text), claimsVersion: await claimsVersion(), ...result });
+  await audit({ actor: by || 'Rovo or MCP', action: 'Planned change checked', detail: `Receipt ${receipt}: ${result.verdict}`, evidence: `"${text.slice(0, 300)}"` });
+  return { ...result, receipt, receipt_note: `Put "Benar check ${receipt}" in the pull request. Anyone can look it up with get-check-receipt.` };
+}
+
+export async function receiptAction(payload) {
+  const id = String(payload.receipt || '').trim().replace(/^Benar check\s+/i, '').toUpperCase();
+  const r = /^R[A-Z0-9]{6,20}$/.test(id) ? await kvs.get(`receipt:${id}`) : null;
+  if (!r) return { error: `No Benar check ${id || '(empty)'}.` };
+  const current = r.claimsVersion === (await claimsVersion());
+  return { ...r, promises_changed_since: !current, note: current ? 'The promises have not changed since this check.' : 'Promises were added or reworded since this check. Check the change again before relying on it.' };
 }
 
 export async function workItemAction(payload) {
@@ -194,7 +226,7 @@ export async function workItemAction(payload) {
   }
   const view = await checks.issueView(key);
   if (view.pending) return { workItem: key, status: 'Not checked yet. Benar checks new and edited work items within a few minutes.' };
-  return { workItem: key, checkedAt: view.checkedAt, status: statusLabel(view)[0], decisions_needed: view.findings.filter((f) => f.open).length, ...brief(view), waiting_for_customer_notice: view.shipping.waiting || undefined, earliest_ship_date: view.shipping.shipAfter?.slice(0, 10) };
+  return { workItem: key, checkedAt: view.checkedAt, status: statusLabel(view)[0], decisions_needed: view.findings.filter((f) => f.open).length, ...brief(view), waiting_for_customer_notice: view.shipping.waiting || undefined, earliest_ship_date: view.shipping.shipAfter?.slice(0, 10), rollout_in_steps: view.rollout || undefined };
 }
 
 export async function findPromisesAction(payload) {
