@@ -4,6 +4,7 @@ import { parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToTex
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
 import { CONTEXT_CASES } from './bench-context.js';
+import { INDEPENDENT_CASES } from './bench-independent.js';
 import { SAMPLE_CLAIMS } from './sample.js';
 
 const claims = [
@@ -73,7 +74,7 @@ test('accepts quotes the model returns still JSON-escaped', () => {
 });
 
 test('benchmark: labels point at real promises, scoring counts hits, misses and false alarms', () => {
-  for (const [cases, promises] of [[CASES, SAMPLE_CLAIMS], [PUBLIC_CASES, PUBLIC_CLAIMS], [CONTEXT_CASES, SAMPLE_CLAIMS]]) {
+  for (const [cases, promises] of [[CASES, SAMPLE_CLAIMS], [PUBLIC_CASES, PUBLIC_CLAIMS], [CONTEXT_CASES, SAMPLE_CLAIMS], [INDEPENDENT_CASES, SAMPLE_CLAIMS]]) {
     const ids = new Set(promises.map((c) => c.id));
     for (const c of cases) for (const id of [...c.hit, ...c.ok]) assert.ok(ids.has(id), `${c.id} ${id}`);
     assert.equal(new Set(cases.map((c) => c.id)).size, cases.length);

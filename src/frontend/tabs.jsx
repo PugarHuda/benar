@@ -249,7 +249,7 @@ export function Accuracy({ data, reload }) {
   }, [running]);
   const row = (name, s) => ({ key: name, cells: [cell('n', name), cell('p', percent(s.precision)), cell('r', percent(s.recall)), cell('c', `${s.caught} of ${s.breaking}`), cell('h', `${s.held} of ${s.harmless}`)] });
   const run = (full) => act(async () => { await invoke('runBenchmark', { full }); await reload(); });
-  const sets = b?.benar && b.real ? [b, b.real, ...(b.context ? [b.context] : [])] : [];
+  const sets = b?.benar && b.real ? [b, b.real, ...(b.context ? [b.context] : []), ...(b.independent ? [b.independent] : [])] : [];
   const both = (k) => sets.reduce((n, x) => n + x.benar[k], 0);
   const live = sets.length ? { of: sets.reduce((n, x) => n + x.of, 0), failed: sets.reduce((n, x) => n + x.failed.length, 0), caught: both('caught'), breaking: both('breaking'), held: both('held'), harmless: both('harmless') } : null;
   return (
@@ -265,7 +265,7 @@ export function Accuracy({ data, reload }) {
           {live ? <Text>{`${live.of} random cases on this site, ${new Date(b.at).toLocaleString()}: caught ${live.caught} of ${live.breaking} risky changes, held up ${live.held} of ${live.harmless} harmless ones.${live.failed ? ` No usable model answer for ${live.failed}; in Jira such a work item stays blocked until it is checked again.` : ''}`}</Text> : null}
           <Inline space="space.100" alignBlock="center">
             <Button isDisabled={busy || running} onClick={() => run(false)}>Try 12 random cases</Button>
-            {data.dev ? <Button appearance="subtle" isDisabled={busy || running} onClick={() => run(true)}>Run all 96 (development only)</Button> : null}
+            {data.dev ? <Button appearance="subtle" isDisabled={busy || running} onClick={() => run(true)}>Run all 116 (development only)</Button> : null}
             {running ? <Spinner size="small" /> : null}
           </Inline>
           <Text size="small" color="color.text.subtle">Forge limits how much AI an app can use per hour, shared by every site that has it installed. A full run would use most of that.</Text>

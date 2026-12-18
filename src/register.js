@@ -6,6 +6,7 @@ import { SAMPLE_CLAIMS, SAMPLE_CUSTOMERS, SAMPLE_ISSUES } from './sample.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
 import { CONTEXT_CASES } from './bench-context.js';
+import { INDEPENDENT_CASES } from './bench-independent.js';
 import { askModel, withExposure, hideNames, runBenchmark, OVERDUE_DAYS } from './checks.js';
 import {
   DAILY_CHECK_LIMIT, entriesByPrefix, listClaims, listCustomers, listStates, listAudit, bumpClaimsVersion, usedToday, useCheckBudget,
@@ -443,10 +444,11 @@ export async function auditCsv() {
 export const isDev = () => getAppContext().environmentType === 'DEVELOPMENT';
 const pick = (cases, n) => [true, false].flatMap((hit) => cases.filter((c) => Boolean(c.hit.length) === hit).map((c) => [Math.random(), c]).sort((a, b) => a[0] - b[0]).slice(0, n).map(([, c]) => c));
 export async function benchmark(full) {
-  const sample = await runBenchmark(full ? CASES : pick(CASES, 3), SAMPLE_CLAIMS, score);
+  const sample = await runBenchmark(full ? CASES : pick(CASES, 2), SAMPLE_CLAIMS, score);
   const real = await runBenchmark(full ? PUBLIC_CASES : pick(PUBLIC_CASES, 2), PUBLIC_CLAIMS, score);
   const context = await runBenchmark(full ? CONTEXT_CASES : pick(CONTEXT_CASES, 1), SAMPLE_CLAIMS, score);
-  await kvs.set('bench:latest', { ...sample, real, context, status: 'done' });
+  const independent = await runBenchmark(full ? INDEPENDENT_CASES : pick(INDEPENDENT_CASES, 1), SAMPLE_CLAIMS, score);
+  await kvs.set('bench:latest', { ...sample, real, context, independent, status: 'done' });
 }
 
 // ---------- sample data ----------
