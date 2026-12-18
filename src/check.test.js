@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions } from './check.js';
+import { parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals } from './check.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
+import { CONTEXT_CASES } from './bench-context.js';
 import { SAMPLE_CLAIMS } from './sample.js';
 
 const claims = [
@@ -72,7 +73,7 @@ test('accepts quotes the model returns still JSON-escaped', () => {
 });
 
 test('benchmark: labels point at real promises, scoring counts hits, misses and false alarms', () => {
-  for (const [cases, promises] of [[CASES, SAMPLE_CLAIMS], [PUBLIC_CASES, PUBLIC_CLAIMS]]) {
+  for (const [cases, promises] of [[CASES, SAMPLE_CLAIMS], [PUBLIC_CASES, PUBLIC_CLAIMS], [CONTEXT_CASES, SAMPLE_CLAIMS]]) {
     const ids = new Set(promises.map((c) => c.id));
     for (const c of cases) for (const id of [...c.hit, ...c.ok]) assert.ok(ids.has(id), `${c.id} ${id}`);
     assert.equal(new Set(cases.map((c) => c.id)).size, cases.length);
@@ -264,4 +265,17 @@ test('the recorded sample results match the sample text and promises', async () 
     assert.ok(found, `no recorded result for "${s.summary}": record it again after changing the sample`);
     for (const f of found) assert.ok(ids.has(f.claimId) && f.quotesVerified && text.includes(f.changeQuote.replace(/\.$/, '')));
   }
+});
+
+test('sealed audit trail: any change to a sealed entry is found', () => {
+  const e = (n, action) => ({ key: `audit:2026-12-1${n}T00:00:00.000Z:x`, value: { at: `2026-12-1${n}`, action, actor: 'K1' } });
+  const log = [e(1, 'Checked'), e(2, 'Decided'), e(3, 'Promise added')];
+  const s1 = { at: 'a', lastKey: log[1].key, added: 2, prev: '', hash: sealHash('', [log[0].value, log[1].value]) };
+  const s2 = { at: 'b', lastKey: log[2].key, added: 1, prev: s1.hash, hash: sealHash(s1.hash, [log[2].value]) };
+  assert.equal(verifySeals(log, [s1, s2]).ok, true);
+  // key order inside an entry does not matter
+  assert.equal(verifySeals([{ ...log[0], value: { actor: 'K1', action: 'Checked', at: '2026-12-11' } }, log[1], log[2]], [s1, s2]).ok, true);
+  assert.equal(verifySeals([log[0], { ...log[1], value: { ...log[1].value, action: 'Reopened' } }, log[2]], [s1, s2]).brokenAt, 'a');
+  assert.equal(verifySeals([log[0], log[2]], [s1, s2]).ok, false); // an entry removed
+  assert.equal(verifySeals([...log, e(4, 'Checked')], [s1, s2]).unsealed, 1);
 });
