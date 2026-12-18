@@ -1,0 +1,23 @@
+// Questionnaire set: written by a separate AI agent that saw only the 18 sample promise texts.
+export const QUESTION_CASES = [
+  { id: 'q01', cite: ['C01'], text: 'Describe the data residency of customer data. In which countries or regions is it hosted and processed, including backups and logs?' },
+  { id: 'q02', cite: [], text: 'Who manages the encryption keys used to protect customer data at rest? Do you support customer-managed keys (BYOK/HYOK)?' },
+  { id: 'q03', cite: ['C02'], text: 'Does the vendor provide advance notice to clients before engaging a new sub-processor or third-party service provider with access to client data? If so, state the notice period.' },
+  { id: 'q04', cite: ['C06'], text: 'Is multi-factor authentication enforced for all workforce members, including contractors, when accessing production infrastructure and administrative consoles?' },
+  { id: 'q05', cite: [], text: 'Does your organization maintain cyber liability insurance? Please state the coverage limit per incident.' },
+  { id: 'q06', cite: ['C03'], text: 'Upon termination of the agreement, what is your process and timeline for the secure disposal of client data, including data held on backup media?' },
+  { id: 'q07', cite: [], text: 'Do you hold a current SOC 2 Type II report or ISO/IEC 27001 certification? Please provide the most recent attestation date.' },
+  { id: 'q08', cite: ['C11', 'C12'], text: 'Is client data used to train or improve artificial intelligence models, and are any AI-enabled features able to share client data with third-party model providers? Under what conditions?' },
+  { id: 'q09', cite: ['C05'], text: 'Describe the cryptographic controls protecting customer data at rest and in transit, including algorithms and minimum protocol versions.' },
+  { id: 'q10', cite: [], text: 'What are your documented Recovery Time Objective (RTO) and Recovery Point Objective (RPO) for a full regional outage?' },
+  { id: 'q11', cite: ['C04'], text: 'In the event of a security incident involving personal data, within what timeframe will impacted customers be informed?' },
+  { id: 'q12', cite: ['C07'], text: 'Can vendor support personnel access a customer tenant without the customer\'s explicit authorization? If authorization is required, is that access time-bound?' },
+  { id: 'q13', cite: [], text: 'Do all employees and contractors with access to customer data undergo criminal background checks prior to hire?' },
+  { id: 'q14', cite: ['C10'], text: 'What is your remediation SLA for vulnerabilities rated critical severity?' },
+  { id: 'q15', cite: [], text: 'If the monthly availability commitment is not met, what service credits or financial remedies are customers entitled to?' },
+  { id: 'q16', cite: ['C14'], text: 'Does the platform support federated identity via SAML 2.0, and can local username/password authentication be disabled when it is enforced?' },
+  { id: 'q17', cite: ['C08'], text: 'What is the retention period for application log data, and is sensitive information such as credentials or cardholder data excluded from logs?' },
+  { id: 'q18', cite: [], text: 'How frequently are employees required to complete security and privacy awareness training?' },
+  { id: 'q19', cite: ['C15', 'C16'], text: 'Which user roles are permitted to perform bulk exports of raw data, and are such exports captured in an audit trail available to the customer?' },
+  { id: 'q20', cite: [], text: 'Will you sign a HIPAA Business Associate Agreement (BAA) for customers processing protected health information?' },
+];
