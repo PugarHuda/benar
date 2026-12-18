@@ -4,9 +4,13 @@ Both run in a development deployment only, because they use the hourly AI allowa
 
 ## Questionnaire answers
 
-`src/bench-questions.js` holds 20 questions written by a separate AI agent that saw only the 18 sample promise texts, committed before the first run. Twelve are answered by the promises, with the promises a right answer must cite. Eight are not, and five of those are traps on the same topic as a promise (who holds the encryption keys, cyber insurance, RTO and RPO, background checks, service credits). Benar gets all 20 in one paste, as a customer's questionnaire would arrive.
+`src/bench-questions.js` holds 60 questions. The first 20 were written by a separate AI agent that saw only the 18 sample promise texts, committed before the first run. Twelve are answered by the promises, with the promises a right answer must cite. Eight are not, and five of those are traps on the same topic as a promise (who holds the encryption keys, cyber insurance, RTO and RPO, background checks, service credits). Benar gets all 20 in one paste, as a customer's questionnaire would arrive.
 
-Result on 18 December, claude-sonnet-5-5: **12 of 12 answered with exactly the expected promises, 8 of 8 refused, no answer without a promise behind it.** Twenty questions is a small set; it shows the refusal rule holds on traps, not a rate to quote.
+Result on 18 December, claude-sonnet-5-5: **12 of 12 answered with exactly the expected promises, 8 of 8 refused, no answer without a promise behind it.**
+
+A second batch, q21 to q60, came from another separate agent that also saw only the promise texts, asked to write in the style of SIG Lite, CAIQ, HECVAT and VSAQ questionnaires: 24 answerable (citing all 18 promises between them, seven needing two) and 16 not, ten of those traps on a promise's topic. It was committed before its first run. Benar gets the 60 questions in three pastes of 20, since one paste holds at most 8,000 characters.
+
+Result on 18 December, 18:02 UTC, all 60: **36 of 36 answered with exactly the expected promises, 24 of 24 refused, no wrong promise, no answer without a promise behind it.** Sixty questions from two writers is still a small set, and both writers were AI agents.
 
 | Question | Expected | Cited | Result |
 |---|---|---|---|
@@ -30,6 +34,51 @@ Result on 18 December, claude-sonnet-5-5: **12 of 12 answered with exactly the e
 | q18: How frequently are employees required to complete security and privacy awareness training? | no answer | no answer | refused, right |
 | q19: Which user roles are permitted to perform bulk exports of raw data, and are such exports captured in an audit trail available to the customer? | C15, C16 | C16, C15 | right |
 | q20: Will you sign a HIPAA Business Associate Agreement (BAA) for customers processing protected health information? | no answer | no answer | refused, right |
+
+**Second batch:**
+
+| Question | Expected | Cited | Result |
+|---|---|---|---|
+| q21: CEK-03.1: Is customer data encrypted both at rest and in transit? Please specify the cipher used for storage and the minimum TLS version accepted. | C05 | C05 | right |
+| q22: Do you hold a current SOC 2 Type II report or ISO/IEC 27001 certificate? If yes, provide the date of the most recent audit. | no answer | no answer | refused, right |
+| q23: If we enable the AI functionality, which third parties receive our data, and how much advance notice will we get when one of those third parties is added or swapped out? | C02, C12 | C12, C02 | right |
+| q24: Provide your remediation timelines for High and Medium severity (CVSS) vulnerabilities. | no answer | no answer | refused, right |
+| q25: Identify the data center locations (city/country) where customer data is hosted and processed. Are logs and backups held in the same locations? | C01 | C01 | right |
+| q26: Does the platform support SAML 2.0 SSO? When SSO is enforced, can local password authentication be turned off for our users? Note any plan restrictions. | C14 | C14 | right |
+| q27: Within what timeframe will we be notified of a security incident that affects availability of the service but does not involve personal data? | no answer | no answer | refused, right |
+| q28: Are AI/ML features opt-in? Will our content be used to train, fine-tune or evaluate any models, whether yours or a third-party provider's? | C11, C12 | C12, C11 | right |
+| q29: Does the authenticated web app embed any third-party JavaScript, tracking pixels or analytics SDKs? Y/N | C17 | C17 | right |
+| q30: HRS-02: Are background verification checks performed on all new hires and contractors prior to granting system access? | no answer | no answer | refused, right |
+| q31: What is your standard backup retention period? On contract exit, how quickly are backup copies containing our data purged? | C03, C09 | C09, C03 | right |
+| q32: What service credits or other financial remedies apply if monthly availability falls below the committed SLA? | no answer | no answer | refused, right |
+| q33: In the event of a personal data breach affecting our data, within how many hours of discovery will you notify us? | C04 | C04 | right |
+| q34: Can vendor support personnel view our tenant without our explicit authorization? If we grant access, does it expire automatically? | C07 | C07 | right |
+| q35: Does the solution support customer-managed encryption keys (BYOK/HYOK)? How often are encryption keys rotated? | no answer | no answer | refused, right |
+| q36: Do application logs ever capture user credentials or full PANs? | C08 | C08 | right |
+| q37: Describe the controls on vendor staff access to our environment: (a) authentication requirements for production systems and internal admin tooling; (b) whether support needs our approval to view our workspace, and for how long that approval lasts. | C06, C07 | C06, C07 | right |
+| q38: Has an independent third party performed a penetration test of the application in the last 12 months? Y/N. If yes, attach the executive summary. | no answer | no answer | refused, right |
+| q39: Raw data export: (1) which roles are permitted to export raw event data? (2) are export events captured in an audit trail we can access? | C15, C16 | C16, C15 | right |
+| q40: What is the documented RTO for the production service after a major outage? | no answer | no answer | refused, right |
+| q41: What is your SLA for remediating critical-severity vulnerabilities in your services? | C10 | C10 | right |
+| q42: Where are support tickets, and any files we attach to them, stored? | C18 | C18 | right |
+| q43: Can our admins configure the duration of support access grants, e.g. shorten them to 24 hours? | no answer | no answer | refused, right |
+| q44: What monthly uptime percentage do you commit to for the dashboard? | C13 | C13 | right |
+| q45: Does your organization carry cyber liability insurance? Specify coverage limits. | no answer | no answer | refused, right |
+| q46: Log management: how long are application logs retained, and in which region are logs that contain customer data stored? | C01, C08 | C08, C01 | right |
+| q47: Is SAML SSO available on plans below Enterprise (e.g. Team or Business tiers)? | no answer | no answer | refused, right |
+| q48: BCR: Indicate backup frequency, retention period, and how often restoration from backup is tested. | C09 | C09 | right |
+| q49: Is security and privacy awareness training mandatory for all workforce members at least annually? | no answer | no answer | refused, right |
+| q50: Is MFA enforced for contractors, not only employees, when accessing production or internal admin consoles? | C06 | C06 | right |
+| q51: How long are entries in the customer-facing audit log retained, and can they be streamed to our SIEM? | no answer | no answer | refused, right |
+| q52: Is planned maintenance communicated in advance? If so, how many days' notice is given? | C13 | C13 | right |
+| q53: What notice period applies before you add or replace a sub-processor handling our data? | C02 | C02 | right |
+| q54: Can we require MFA for our own end users who sign in with username and password? | no answer | no answer | refused, right |
+| q55: AI-01: Is customer data used to train or improve machine learning models (including third-party foundation models)? Y/N | C11 | C11 | right |
+| q56: Name the individual accountable for information security (e.g. CISO) and their reporting line. | no answer | no answer | refused, right |
+| q57: Please list every geographic region where our data will be stored, including backups and any support cases or attachments we submit. | C01, C18 | C01, C18 | right |
+| q58: Do customers have a contractual right to object to a new sub-processor and, if the objection is not resolved, to terminate without penalty? | no answer | no answer | refused, right |
+| q59: Upon termination, within what period is customer data deleted, and does deletion include backup copies? | C03 | C03 | right |
+| q60: Are changes to user roles and permissions within our workspace recorded in an audit log that our admins can view? | C15 | C15 | right |
 
 ## Safe versions
 
