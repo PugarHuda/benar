@@ -6,11 +6,12 @@ import {
 import { invoke } from '@forge/bridge';
 import { FlagExport, Objection, cell, head, money, panel, useAct } from './common.jsx';
 
-// The full benchmark run on the Accuracy tab, recorded on the author's site: 4 of 34, 2 of 14 and 1 of 7 findings were not in the labels.
+// The full benchmark run on the Accuracy tab, recorded on the author's site: 4 of 34, 2 of 14, 1 of 7 and 8 of 19 findings were not in the labels.
 const R = {
-  at: '2026-12-18T04:21:15Z', model: 'claude-sonnet-5-5', falseAlarms: 'b03 (C03, C09, C05), b22 (C11), q12 (P10, P09), k06 (C08)',
+  at: '2026-12-18T04:21:15Z', model: 'claude-sonnet-5-5', falseAlarms: 'b03 (C03, C09, C05), b22 (C11), q12 (P10, P09), k06 (C08), i03 (C08, C17), i05 (C01), i09 (C18, C01), i13 (C15), i17 (C01, C02)',
   sample: { benar: { precision: 30 / 34, recall: 1, caught: 30, breaking: 30, held: 0, harmless: 30 }, keywords: { precision: 18 / 82, recall: 0.6, caught: 18, breaking: 30, held: 17, harmless: 30 } },
   real: { benar: { precision: 12 / 14, recall: 1, caught: 12, breaking: 12, held: 0, harmless: 12 }, keywords: { precision: 7 / 25, recall: 7 / 12, caught: 7, breaking: 12, held: 7, harmless: 12 } },
+  independent: { at: '2026-12-18T12:02:00Z', benar: { precision: 11 / 19, recall: 1, caught: 10, breaking: 10, held: 0, harmless: 10 }, keywords: { precision: 10 / 52, recall: 10 / 11, caught: 9, breaking: 10, held: 8, harmless: 10 } },
   context: { at: '2026-12-18T10:27:12Z', benar: { precision: 6 / 7, recall: 1, caught: 6, breaking: 6, held: 0, harmless: 6 }, keywords: { precision: 4 / 21, recall: 4 / 6, caught: 4, breaking: 6, held: 3, harmless: 6 } },
 };
 
@@ -255,10 +256,10 @@ export function Accuracy({ data, reload }) {
   return (
     <Stack space="space.200">
       <Text>Planned changes with known answers. Half affect a promise; half are harmless, and half of those are in the same area as one. The labels were written before the model first ran.</Text>
-      <Text>Set 1: 60 changes against the 18 sample promises. Set 2: 24 invented changes against 12 real promises, copied from the public policies of 37signals (CC BY 4.0). Set 3: 12 changes whose plan is spread over comments and subtasks, or written in Indonesian.</Text>
+      <Text>Set 1: 60 changes against the 18 sample promises. Set 2: 24 invented changes against 12 real promises, copied from the public policies of 37signals (CC BY 4.0). Set 3: 12 changes whose plan is spread over comments and subtasks, or written in Indonesian. Set 4: 20 changes written by a separate AI agent that saw only the 18 sample promises, never Benar's code, prompts or other cases.</Text>
       {errorBox}
-      <DynamicTable head={head('Method', 'Precision', 'Recall', 'Risky changes caught', 'Harmless changes held up')} rows={[row('Set 1: Benar', R.sample.benar), row('Set 1: keyword search', R.sample.keywords), row('Set 2: Benar', R.real.benar), row('Set 2: keyword search', R.real.keywords), row('Set 3: Benar', R.context.benar), row('Set 3: keyword search', R.context.keywords)]} />
-      <Text size="small" color="color.text.subtle">{`Recorded on ${new Date(R.at).toLocaleDateString()} with ${R.model}, 96 of 96 cases. Missed: none. False alarms: ${R.falseAlarms}.`}</Text>
+      <DynamicTable head={head('Method', 'Precision', 'Recall', 'Risky changes caught', 'Harmless changes held up')} rows={[row('Set 1: Benar', R.sample.benar), row('Set 1: keyword search', R.sample.keywords), row('Set 2: Benar', R.real.benar), row('Set 2: keyword search', R.real.keywords), row('Set 3: Benar', R.context.benar), row('Set 3: keyword search', R.context.keywords), row('Set 4: Benar', R.independent.benar), row('Set 4: keyword search', R.independent.keywords)]} />
+      <Text size="small" color="color.text.subtle">{`Recorded on ${new Date(R.at).toLocaleDateString()} with ${R.model}, 116 of 116 cases. Missed: none. False alarms: ${R.falseAlarms}.`}</Text>
       {data.isAdmin ? (
         <Stack space="space.150">
           <Heading size="small">Try it live</Heading>

@@ -37,7 +37,7 @@ Contract tools tell you what you promised. Benar stops the work item that would 
 
 ## Accuracy
 
-96 planned changes with known answers, in three sets. Half affect a promise. Half are harmless, and half of those are in the same area as a promise. The labels were committed before the model first ran on them.
+116 planned changes with known answers, in four sets. Half affect a promise. Half are harmless, and half of those are in the same area as a promise. The labels were committed before the model first ran on them.
 
 | Set | Method | Precision | Recall | Risky changes caught | Harmless changes held up |
 |---|---|---|---|---|---|
@@ -47,12 +47,14 @@ Contract tools tell you what you promised. Benar stops the work item that would 
 | | Keyword search | 28% | 58% | 7 of 12 | 7 of 12 |
 | 3. Plans in comments, subtasks or Indonesian, 12 | Benar | 86% | 100% | 6 of 6 | 0 of 6 |
 | | Keyword search | 19% | 67% | 4 of 6 | 3 of 6 |
+| 4. Written by a separate agent, 20 | Benar | 58% | 100% | 10 of 10 | 0 of 10 |
+| | Keyword search | 19% | 91% | 9 of 10 | 8 of 10 |
 
 Run on 18 December 2026 with Claude Sonnet 5.5 on Forge LLM. Set 1 (`src/bench.js`) had its first complete run on 17 December, with 86% precision and otherwise the same result. This is the first run of set 2 (`src/bench-public.js`). Set 3 (`src/bench-context.js`) was committed before its first run the same day; its one extra promise was data retention on session recording. The judging instructions were not tuned to these cases.
 
 The promises in set 2 are copied word for word from the public policies of 37signals ([archived copy](https://github.com/basecamp/policies), CC BY 4.0). The planned changes are invented and say nothing about what 37signals does.
 
-Precision counts single promises: in four risky changes Benar also named promises the labels do not list. The cases were written by the author of Benar, so treat this as a regression test, not an independent audit. The Accuracy tab shows this run and lets any Jira admin try 12 random cases live. The full run is available in a development deployment, because it uses most of the hourly AI allowance (below).
+Precision counts single promises: in sets 1 to 3, in four risky changes Benar also named promises the labels do not list. Sets 1 to 3 were written by the author of Benar, so treat them as a regression test. Set 4 (`src/bench-independent.js`) was written by a separate AI agent that saw only the 18 sample promises, never Benar's code, prompts or other cases, and was committed before its first run on 18 December. Benar caught all ten risky changes and held up none of the harmless ones, but named eight promises the labels do not list (for example the EU data-location promise for a Zendesk move to a US pod), so its precision there is 58%. The labels were not changed after the run. It is still not a human audit. The Accuracy tab shows this run and lets any Jira admin try 12 random cases live. The full run is available in a development deployment, because it uses most of the hourly AI allowance (below).
 
 ### Hourly AI allowance
 
