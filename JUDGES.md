@@ -19,7 +19,7 @@
 
    `https://mcp.atlassian.com/forge/11b59eba-5b6c-41e2-a931-9ca3da5fb665`
 
-   Ask it to call `check-planned-change` with *"Move application logs to the us-east-1 bucket"*. The answer includes a receipt id; `get-check-receipt` looks it up again, as a reviewer of a pull request would. For coding agents there is a ready-made skill: [`skills/benar/SKILL.md`](https://github.com/PugarHuda/benar/blob/main/skills/benar/SKILL.md). If a tool answers "User consent required", do step 5 once and try again: Atlassian has confirmed a bug where apps that use both Jira and Confluence need to be used once in Rovo chat first.
+   Ask it to call `check-planned-change` with *"Move application logs to the us-east-1 bucket"*. The answer includes a receipt id; `get-check-receipt` looks it up again, as a reviewer of a pull request would. For coding agents there is a ready-made skill: [`skills/benar/SKILL.md`](https://github.com/PugarHuda/benar/blob/main/skills/benar/SKILL.md). If a tool answers "User consent required", do step 5 once and try again: Atlassian has confirmed a bug where apps that use both Jira and Confluence need to be used once in Rovo chat first. Tested on 18 December on a site without Rovo: all six tools listed, and a check and its receipt worked. The `mcp-remote` proxy (0.x) signed in but then failed with "Protocol or method header mismatch"; a client that speaks streamable HTTP to the address directly worked.
 
 If Benar says it has used up its AI allowance for this hour: Forge gives free apps $1 of model use per hour, shared by all sites. It starts again at the full hour, and waiting work items are then checked by themselves. The **Accuracy** tab shows the recorded benchmark and can try 10 random cases live.
 
