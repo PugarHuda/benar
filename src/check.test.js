@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, verifyConflicts, daysIn } from './check.js';
+import { parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, strongest, verifyConflicts, daysIn } from './check.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
 import { SAMPLE_CLAIMS } from './sample.js';
@@ -179,4 +179,14 @@ test('contradictions need a real quote from both promises', () => {
   const ok = { a_id: 'C1', b_id: 'C2', a_quote: 'stored only in the EU', b_quote: 'encrypted at rest', why: 'x' };
   const out = verifyConflicts([ok, { ...ok, a_id: 'C2', b_id: 'C1', a_quote: 'AES-256', b_quote: 'Frankfurt' }, { ...ok, b_quote: 'made up' }, { ...ok, b_id: 'C1' }, { ...ok, a_id: 'C9' }], claims);
   assert.deepEqual(out.map((c) => [c.a, c.b]), [['C1', 'C2']]);
+});
+
+test('a second look can add or raise a finding, never drop or soften one', () => {
+  const f = (claimId, verdict, x = {}) => ({ claimId, verdict, ...x });
+  assert.deepEqual(strongest([f('C1', 'breaks'), f('C2', 'at_risk')], []).map((x) => x.verdict), ['breaks', 'at_risk']);
+  assert.deepEqual(strongest([f('C1', 'breaks', { a: 1 })], [f('C1', 'at_risk'), f('C3', 'at_risk')], ''), [f('C1', 'breaks', { a: 1 }), f('C3', 'at_risk')]);
+  const said = (q) => strongest([f('C1', 'breaks')], [f('C1', 'at_risk', { changeQuote: q, quotesVerified: true })], 'logs to us-east-1')[0].also;
+  assert.deepEqual([said('customer dumps too'), said('us-east-1')], ['customer dumps too', undefined]);
+  assert.equal(strongest([f('C1', 'at_risk')], [f('C1', 'breaks')])[0].verdict, 'breaks');
+  assert.equal(strongest([f('C1', 'unsure', { needsReview: true })], [f('C1', 'at_risk')])[0].needsReview, true);
 });

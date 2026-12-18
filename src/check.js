@@ -156,6 +156,20 @@ export function applyEdits(summary, description, edits) {
   return { summary: title.text.replace(/\s+/g, ' ').trim().slice(0, 250), description: doc, applied };
 }
 
+// Findings about the text on its own, and about the text with its comments: one per promise, the more serious one.
+// Words from a comment are kept as `also` when the text's own finding wins, so a new problem is never hidden behind it.
+const weight = (f) => (f.needsReview ? 2.5 : RANK[f.verdict]);
+export function strongest(first, second, text) {
+  const best = new Map(first.map((f) => [f.claimId, f]));
+  for (const f of second) {
+    const was = best.get(f.claimId);
+    const fromComment = f.quotesVerified && !f.ruleOnly && !norm(text).includes(norm(f.changeQuote));
+    if (!was || weight(f) > weight(was)) best.set(f.claimId, f);
+    else if (fromComment) best.set(f.claimId, { ...was, also: f.changeQuote });
+  }
+  return [...best.values()].sort((a, b) => weight(b) - weight(a));
+}
+
 // ---------- exposure: money and deadlines come from data, never from the model ----------
 // A customer can have its own terms for one promise: { C02: { noticeDays: 60 } } or { C13: { exempt: true } }.
 export function exposure(claimIds, claims, customers) {

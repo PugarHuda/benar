@@ -78,7 +78,7 @@ function Contradictions({ data, reload }) {
           <Stack space="space.050">
             <Text><Strong>{name(x.a)}</Strong>{`: "${x.aQuote}"`}</Text>
             <Text><Strong>{name(x.b)}</Strong>{`: "${x.bQuote}"`}</Text>
-            <Text>{x.why}</Text>
+            <Text>{[x.a, x.b].reduce((t, id) => t.split(id).join(name(id)), x.why)}</Text>
           </Stack>
         </Box>
       ))}
@@ -124,7 +124,7 @@ export function Questionnaire() {
     <Stack space="space.200">
       <Text>Paste questions from a customer security questionnaire. Benar answers only from promises on record, cites each one, and warns when open work is about to change the answer.</Text>
       {errorBox}
-      <TextArea aria-label="Questions" placeholder={'Where is customer data stored?\nDo you use our data to train AI models?'} value={text} onChange={(e) => setText(e.target.value)} />
+      <TextArea aria-label="Questions" placeholder={'Where is customer data stored?\nDo you use our data to train AI models?'} defaultValue={text} onChange={(e) => setText(e.target.value)} />
       <Inline><Button appearance="primary" isDisabled={busy || text.trim().length < 8} onClick={() => act(async () => setAnswers(await invoke('answerQuestionnaire', { text })))}>{busy ? 'Answering…' : 'Answer'}</Button></Inline>
       {(answers || []).map((a, i) => (
         <Box key={`${i}${a.question}`} xcss={panel}>

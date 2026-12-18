@@ -4,38 +4,48 @@
 
 Companies make written promises to customers in DPAs, security addendums, trust centres and questionnaires. Then engineering ships a change that quietly makes one of them untrue. Benar reads every new or edited Jira work item and checks it against those promises. When a work item would break one, Benar shows the exact promise, the exact words in the work item, which customers signed it, their contract value and the longest notice period. It then asks someone to decide what happens before the work can be done.
 
+Contract tools tell you what you promised. Benar stops the work item that would break it.
+
 ## What it does
 
-- **Checks automatically.** A trigger queues every created work item, and every edited summary or description, for a check against all active promises. Checks run in the background.
-- **Never invents evidence.** The model must quote both the promise and the work item word for word. Code then checks both quotes. If either is not found, the finding is downgraded to "unsure" and never blocks anything.
+- **Checks automatically.** A trigger queues every created work item, every edited summary or description and every new comment for a check against all active promises. Checks run in the background. Comments can add a finding, never remove one: only an edit or a decision does that.
+- **Never invents evidence.** The model must quote both the promise and the work item word for word. Code then checks both quotes. If either is not found, the finding is marked "unsure". A possible "at risk" then no longer blocks; a possible "breaks" still waits for a person to confirm or dismiss it.
 - **Exposure is computed by code, not AI.** Code looks up which customers signed each source document and adds up their annual contract value and longest notice period. A customer can have its own notice period for a promise, or be exempt from it.
-- **Region rule.** A promise can list the cloud regions it allows. When a work item names another region, code confirms the model's finding, or leaves a note if the model said nothing.
+- **Limits that need no AI.** A promise can list its allowed cloud regions, approved vendors, lowest TLS version and longest time in days. When a work item goes past one, code confirms the model's finding. For regions, vendors and TLS it also leaves a note if the model said nothing.
 - **Four decisions, each recorded with who and when:**
-  - *Change the design*
+  - *Change the design*: the work item stays blocked until it has been edited and a new check finds no conflict
   - *Notify customers*: creates a linked task with the customer count, notice period and a draft notice (names stay on the admin-only Benar page). Moving that task to Done starts the notice period, and the work item stays blocked until it ends
-  - *Revise the promise*: creates a task and marks the promise as being revised
+  - *Revise the promise*: creates a task; the work item stays blocked until the new wording is saved and no longer conflicts
   - *Not affected*: a reason is required
+- **Suggest a safe version.** Benar proposes exact word changes that keep the promises, checks the result like any other work item, and shows both before anyone applies them. Formatting stays as it was.
 - **Promise owners.** The owner is added as a watcher when a work item threatens their promise. Only the owner or a Jira admin can mark it as not affected or have it revised.
-- **Visible on every work item.** A *Benar* section in the right-hand column shows the status at a glance: *Breaks a promise*, *At risk*, *Notice not sent*, *Not before 2027-03-17* or *Clear to ship*.
-- **Workflow gate.** The `Benar promise gate` validator blocks a transition while a work item has an open finding, an unchecked edit, an unsent customer notice or a running notice period. The error message says which.
-- **Try new wording first.** Rewording a promise shows which open work items become safe and which start to conflict, before you save.
-- **Benar page** (Apps → Benar): work items, promises, documents, customers (CSV import), an audit trail with CSV export, an accuracy benchmark and one-click sample data.
+- **Visible on every work item.** A *Benar* section in the right-hand column shows the status at a glance: *Breaks a promise*, *At risk*, *Design change due*, *Promise revision due*, *Notice not sent*, *Not before 2027-03-17* or *Clear to ship*.
+- **Workflow gate.** The `Benar promise gate` validator blocks a transition while a work item has an open finding, an unchecked edit, a design change or promise revision that has not happened yet, an unsent customer notice or a running notice period. The error message says which.
+- **Try it before you promise it.** Draft a new promise, or new wording for an old one, and see which open work items would conflict or become safe before you save. A promise can carry examples of work that must be held and work that must pass; every preview tries them again.
+- **Promises that contradict each other.** Benar compares all promises and shows pairs that cannot both be kept, such as "delete everything within 30 days" and "keep backups for 35 days", with a quote from each.
+- **Benar page** (Apps → Benar): work items, promises, documents, customers (CSV import, own terms per customer), an audit trail with CSV export, an accuracy benchmark and one-click sample data.
 - **Security questionnaires.** Answers customer questions only from promises on record, cites each one, and warns when open work is about to change the answer.
 - **Confluence (optional).** Import promises from a page, get a flag when the wording disappears from it, and show a document's status to readers with the *Benar promise status* macro.
 - **JQL.** `benarOpen > 0`, `benarImpact = "major"`, `benarShipAfter > now()`.
-- **Rovo agent and MCP.** The `Benar` agent and five actions: *check a planned change*, *get findings for a work item*, *find promises*, *list open decisions*, *answer a security questionnaire*. The same five actions are exposed as MCP tools, so coding agents can ask Benar before they build.
+- **Rovo agent and MCP.** The `Benar` agent and five actions: *check a planned change*, *get findings for a work item*, *find promises*, *list open decisions*, *answer a security questionnaire*. The same five actions are exposed as MCP tools, so coding agents can ask Benar before they build. [`skills/benar/SKILL.md`](skills/benar/SKILL.md) teaches a coding agent when to ask and what to do with the answer.
 - **Cost guard.** At most 300 checks per site per day. A check is skipped when neither the work item text nor the promises have changed since the last check.
 
 ## Accuracy
 
-60 planned changes with known answers, judged against the 18 sample promises. 30 affect a promise. 30 are harmless, half of them in the same area as a promise. The labels are in `src/bench.js` and were committed before the model first ran.
+84 planned changes with known answers, in two sets. Half affect a promise. Half are harmless, and half of those are in the same area as a promise. The labels were committed before the model first ran on them.
 
-| Method | Precision | Recall | Risky changes caught | Harmless changes held up |
-|---|---|---|---|---|
-| Benar | 86% | 100% | 30 of 30 | 0 of 30 |
-| Keyword search | 22% | 60% | 18 of 30 | 17 of 30 |
+| Set | Method | Precision | Recall | Risky changes caught | Harmless changes held up |
+|---|---|---|---|---|---|
+| 1. Sample company, 18 promises | Benar | 88% | 100% | 30 of 30 | 0 of 30 |
+| | Keyword search | 22% | 60% | 18 of 30 | 17 of 30 |
+| 2. Real public promises, 12 | Benar | 86% | 100% | 12 of 12 | 0 of 12 |
+| | Keyword search | 28% | 58% | 7 of 12 | 7 of 12 |
 
-Run on 17 December 2026 with Claude Sonnet 5.5 on Forge LLM. This is the first complete run. An earlier run stopped after 22 cases because one model reply was not valid JSON; replies now follow a schema. The judging instructions were not tuned to these cases. Precision counts single promises: in three risky changes Benar also named promises the labels do not list. The cases were written by the author of Benar, so treat this as a regression test, not an independent audit. Any Jira admin can repeat it from the Accuracy tab.
+Run on 18 December 2026 with Claude Sonnet 5.5 on Forge LLM. Set 1 (`src/bench.js`) had its first complete run on 17 December, with 86% precision and otherwise the same result. This is the first run of set 2 (`src/bench-public.js`). The judging instructions were not tuned to these cases.
+
+The promises in set 2 are copied word for word from the public policies of 37signals ([archived copy](https://github.com/basecamp/policies), CC BY 4.0). The planned changes are invented and say nothing about what 37signals does.
+
+Precision counts single promises: in three risky changes Benar also named promises the labels do not list. The cases were written by the author of Benar, so treat this as a regression test, not an independent audit. Any Jira admin can repeat it from the Accuracy tab.
 
 ## Built with
 

@@ -2,7 +2,7 @@
 import { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { chat } from '@forge/llm';
-import { MODEL, buildMessages, parseReply, FINDINGS_SCHEMA, EDITS_SCHEMA, verifyFindings, exposure, isOpen, isHeld, isLive, applyRules, applyEdits, adfToText, norm, shipping, addDays, impact, keywordBaseline } from './check.js';
+import { MODEL, buildMessages, parseReply, FINDINGS_SCHEMA, EDITS_SCHEMA, verifyFindings, exposure, isOpen, isHeld, isLive, applyRules, applyEdits, strongest, adfToText, norm, shipping, addDays, impact, keywordBaseline } from './check.js';
 import {
   isGenerated, DAILY_CHECK_LIMIT, listClaims, listCustomers, listStates, getState, putState, claimsVersion, bumpClaimsVersion, textHash,
   useCheckBudget, audit, jira, isAdmin, fetchIssues, readIssue, readComments, markPending, setIssueProperty, createLinkedTask, para, newId,
@@ -42,6 +42,13 @@ export function withExposure(findings, claims, customers) {
 // The plan is the work item's text plus what people commented since that text was written.
 const withComments = (text, comments) => (comments ? `${text}\n\nComments since then, oldest first. A later comment can change the plan above:\n${comments}` : text);
 
+// Anyone who can see a work item can comment on it, so comments may add findings but never take one away: the text is
+// always judged on its own as well. Only an edit of the text or a decision clears what the text says.
+async function judgePlan(text, comments, claims, known) {
+  const [alone, withTalk] = await Promise.all([known || judge(text, claims), comments ? judge(withComments(text, comments), claims) : null]);
+  return withTalk ? { findings: strongest(alone.findings, withTalk.findings, text), usage: withTalk.usage } : alone;
+}
+
 // Keep a decision only for the same work item text and the same promise wording; keep the date a finding first appeared.
 // A conflict that a new comment brings up was not part of what was decided.
 function carryOver(findings, prev, hash, claims, text) {
@@ -50,7 +57,8 @@ function carryOver(findings, prev, hash, claims, text) {
   return findings.map((f) => {
     const old = before.get(f.claimId);
     const d = old?.decision;
-    const sameEvidence = f.ruleOnly || !f.quotesVerified || norm(text).includes(norm(f.changeQuote)) || norm(f.changeQuote) === norm(old?.changeQuote);
+    const seen = (q) => [text, old?.changeQuote, old?.also].some((t) => norm(t).includes(norm(q)));
+    const sameEvidence = f.ruleOnly || !f.quotesVerified || [f.changeQuote, f.also].every((q) => !q || seen(q));
     return { ...f, since: old?.since || new Date().toISOString(), ...(d && d.hash === hash && d.claimText === wording.get(f.claimId) && sameEvidence ? { decision: d } : {}) };
   });
 }
@@ -89,7 +97,10 @@ export async function checkIssue(issueKey, { force = false } = {}) {
     await putState(state);
     return state; // issue property keeps pending: true
   } else {
-    const { findings, usage } = await judge(withComments(issue.text, comments), claims);
+    // The last check of this same text against these same promises still counts; a comment can only add to it.
+    const known = comments && same && prev.claimsVersion === version ? { findings: prev.findings.map(({ decision: _d, since: _s, ...f }) => f) } : null;
+    if (comments && !known) await useCheckBudget(); // judged twice
+    const { findings, usage } = await judgePlan(issue.text, comments, claims, known);
     state.findings = findings;
     state.usage = usage;
   }
@@ -305,7 +316,7 @@ export async function runPreview(id) {
       const issue = await readIssue(s.issueKey);
       if (textHash(issue.text) !== s.hash) return; // edited; its own check is on the way
       if (!(await useCheckBudget())) { stopped = 'Daily check limit reached before all work items were tried.'; return; }
-      const [after] = (await judge(withComments(issue.text, await readComments(s.issueKey, s.textAt || s.checkedAt)), [job.claim])).findings;
+      const [after] = (await judgePlan(issue.text, await readComments(s.issueKey, s.textAt || s.checkedAt), [job.claim])).findings;
       rows.push({ issueKey: s.issueKey, summary: s.summary, hash: s.hash, before: s.findings.find((f) => f.claimId === job.claim.id)?.verdict || null, after: after || null });
     } catch (e) {
       stopped = e.message;

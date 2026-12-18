@@ -1,5 +1,7 @@
 # Benar: design
 
+The original design, kept with the decisions made since then at the end. The README describes the app as it is.
+
 **One line:** Benar warns, inside the Jira work item, when the work would make something the company promised its customers untrue, and holds the work until someone decides what to do.
 
 ## Why
@@ -35,3 +37,11 @@ Closest Codegeist 2026 entries track promise *dates* (RippleGuard, Kept) or cont
 - Issue property `benar` = `{ open: n }`; validator expression reads it.
 - Trigger on created/updated (summary or description changed), `ignoreSelf`, via queue (consumer timeout 600 s).
 - Cost guard: daily LLM check limit per site.
+
+## Decided since then
+- Confluence was added: import promises from a page, flag wording that disappears, show a document's status with a macro.
+- A decision is not proof. *Change the design* and *Revise the promise* keep the gate closed until a later check finds the conflict gone.
+- Anyone who can see a work item can comment on it, so comments may add findings but never remove one.
+- Suggestions are exact word replacements, applied by code and judged again. The model never writes to Jira.
+- Durations only confirm a finding of the model. Numbers of days are too common in ordinary work items to raise one alone.
+- Still out of scope: contract PDFs (needs a parser in the app), watching vendor web pages (data would leave Atlassian), Teamwork Graph (needs new permissions).

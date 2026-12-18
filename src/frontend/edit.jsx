@@ -1,7 +1,7 @@
 // The tabs that change things: promises and customers.
 import React, { useEffect, useState } from 'react';
 import {
-  Box, Button, ButtonGroup, DynamicTable, FilePicker, Heading, Inline, Label, Link, Lozenge, SectionMessage, Select, Spinner, Stack, Text, TextArea, Textfield, User, UserPicker,
+  Box, Button, ButtonGroup, DynamicTable, FilePicker, Heading, Inline, Label, Link, Lozenge, SectionMessage, Select, Spinner, Stack, Text, TextArea, Textfield, User, UserPicker, xcss,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 import { cell, head, money, panel, useAct } from './common.jsx';
@@ -57,6 +57,8 @@ function usePreview() {
   return { preview, start, clear: () => setPreview(null) };
 }
 
+// Fields keep their own text (defaultValue). Sending every keystroke back as `value` is a round trip on Forge, and
+// fast typing loses letters to it. To empty a field, give it a new key.
 const commas = (t) => t.split(',').map((r) => r.trim()).filter(Boolean);
 const lines = (t) => t.split('\n').map((r) => r.trim()).filter(Boolean);
 
@@ -67,7 +69,7 @@ function EditPromise({ claim, close, reload }) {
   });
   const { preview, start } = usePreview();
   const { busy, act, errorBox } = useAct();
-  const set = (k) => (e) => setDraft({ ...draft, [k]: e.target.value });
+  const set = (k) => (e) => setDraft((d) => ({ ...d, [k]: e.target.value }));
   const payload = () => ({ id: claim.id, text: draft.text, source: draft.source, section: draft.section, topic: draft.topic, owner: draft.owner,
     regions: commas(draft.regions), vendors: commas(draft.vendors), maxDays: draft.maxDays.trim() || 0, minTls: draft.minTls.trim(), examples: { hold: lines(draft.hold), pass: lines(draft.pass) },
   });
@@ -83,29 +85,29 @@ function EditPromise({ claim, close, reload }) {
         <Heading size="small">{`Edit ${claim.source} ${claim.section || ''}`}</Heading>
         {errorBox}
         <Label labelFor="edit-text">Wording</Label>
-        <TextArea id="edit-text" value={draft.text} isDisabled={Boolean(preview)} onChange={set('text')} />
+        <TextArea id="edit-text" defaultValue={draft.text} isDisabled={Boolean(preview)} onChange={set('text')} />
         <Inline space="space.100">
-          <Stack><Label labelFor="edit-section">Section</Label><Textfield id="edit-section" value={draft.section} onChange={set('section')} /></Stack>
-          <Stack><Label labelFor="edit-topic">Topic</Label><Textfield id="edit-topic" value={draft.topic} onChange={set('topic')} /></Stack>
+          <Stack><Label labelFor="edit-section">Section</Label><Textfield id="edit-section" defaultValue={draft.section} onChange={set('section')} /></Stack>
+          <Stack><Label labelFor="edit-topic">Topic</Label><Textfield id="edit-topic" defaultValue={draft.topic} onChange={set('topic')} /></Stack>
         </Inline>
         <Heading size="xsmall">Limits that code checks by itself (optional)</Heading>
         <Inline space="space.100" shouldWrap>
-          <Stack><Label labelFor="edit-regions">Allowed cloud regions</Label><Textfield id="edit-regions" placeholder="eu-central-1, eu-west-1" value={draft.regions} onChange={set('regions')} /></Stack>
-          <Stack><Label labelFor="edit-vendors">Approved vendors</Label><Textfield id="edit-vendors" placeholder="AWS, Mailgun" value={draft.vendors} onChange={set('vendors')} /></Stack>
-          <Stack><Label labelFor="edit-days">Longest allowed, in days</Label><Textfield id="edit-days" placeholder="90" value={draft.maxDays} onChange={set('maxDays')} /></Stack>
-          <Stack><Label labelFor="edit-tls">Lowest TLS version</Label><Textfield id="edit-tls" placeholder="1.2" value={draft.minTls} onChange={set('minTls')} /></Stack>
+          <Stack><Label labelFor="edit-regions">Allowed cloud regions</Label><Textfield id="edit-regions" placeholder="eu-central-1, eu-west-1" defaultValue={draft.regions} onChange={set('regions')} /></Stack>
+          <Stack><Label labelFor="edit-vendors">Approved vendors</Label><Textfield id="edit-vendors" placeholder="AWS, Mailgun" defaultValue={draft.vendors} onChange={set('vendors')} /></Stack>
+          <Stack><Label labelFor="edit-days">Longest allowed, in days</Label><Textfield id="edit-days" placeholder="90" defaultValue={draft.maxDays} onChange={set('maxDays')} /></Stack>
+          <Stack><Label labelFor="edit-tls">Lowest TLS version</Label><Textfield id="edit-tls" placeholder="1.2" defaultValue={draft.minTls} onChange={set('minTls')} /></Stack>
         </Inline>
         <Heading size="xsmall">Examples, tried again whenever you preview (optional)</Heading>
         <Label labelFor="edit-hold">Work that must be held, one per line</Label>
-        <TextArea id="edit-hold" value={draft.hold} isDisabled={Boolean(preview)} onChange={set('hold')} />
+        <TextArea id="edit-hold" defaultValue={draft.hold} isDisabled={Boolean(preview)} onChange={set('hold')} />
         <Label labelFor="edit-pass">Work that must pass, one per line</Label>
-        <TextArea id="edit-pass" value={draft.pass} isDisabled={Boolean(preview)} onChange={set('pass')} />
+        <TextArea id="edit-pass" defaultValue={draft.pass} isDisabled={Boolean(preview)} onChange={set('pass')} />
         <UserPicker
           name="owner"
           label="Owner"
           defaultValue={claim.owner || undefined}
           description="The owner follows every work item that threatens this promise. Only the owner or a Jira admin can mark it as not affected or have it revised."
-          onChange={(u) => setDraft({ ...draft, owner: u?.id || '' })}
+          onChange={(u) => setDraft((d) => ({ ...d, owner: u?.id || '' }))}
         />
         {preview?.status === 'done' ? <Preview result={preview} busy={busy} onCancel={close} onSave={saveWording} /> : null}
         {preview?.status === 'running' ? <Inline space="space.100" alignBlock="center"><Spinner size="small" /><Text>Trying the new wording on all open work…</Text></Inline> : null}
@@ -125,11 +127,14 @@ function EditPromise({ claim, close, reload }) {
 
 function AddPromises({ reload }) {
   const [draft, setDraft] = useState({ text: '', source: '', section: '' });
+  const [round, setRound] = useState(0);
   const [paste, setPaste] = useState({ text: '', source: '' });
   const [url, setUrl] = useState('');
   const [found, setFound] = useState(null);
   const { preview, start, clear } = usePreview();
   const { busy, act, errorBox } = useAct();
+  const set = (k) => (e) => setDraft((d) => ({ ...d, [k]: e.target.value }));
+  const reset = () => { setDraft({ text: '', source: '', section: '' }); setRound((n) => n + 1); };
   const keep = (c) => act(async () => { await invoke('addClaim', { claim: c }); setFound(found.filter((x) => x !== c)); await reload(); });
   return (
     <Stack space="space.300">
@@ -150,30 +155,30 @@ function AddPromises({ reload }) {
       <Stack space="space.100">
         <Heading size="small">Add a promise</Heading>
         <Text size="small" color="color.text.subtle">A new promise is checked against all open work right away. Being asked to sign something new? Try it first, and see which open work would break it.</Text>
-        <TextArea aria-label="Promise wording" placeholder="The exact wording, e.g. Customer data is stored only in the EU." value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} />
+        <TextArea aria-label="Promise wording" placeholder="The exact wording, e.g. Customer data is stored only in the EU." key={`t${round}`} defaultValue={draft.text} onChange={set('text')} />
         <Inline space="space.100">
-          <Textfield aria-label="Document" placeholder="Document, e.g. DPA v3" value={draft.source} onChange={(e) => setDraft({ ...draft, source: e.target.value })} />
-          <Textfield aria-label="Section" placeholder="Section, e.g. §4.2" value={draft.section} onChange={(e) => setDraft({ ...draft, section: e.target.value })} />
-          <Button appearance="primary" isDisabled={busy || !draft.text || !draft.source} onClick={() => act(async () => { await invoke('addClaim', { claim: draft }); setDraft({ text: '', source: '', section: '' }); await reload(); })}>Add</Button>
+          <Textfield aria-label="Document" placeholder="Document, e.g. DPA v3" key={`d${round}`} defaultValue={draft.source} onChange={set('source')} />
+          <Textfield aria-label="Section" placeholder="Section, e.g. §4.2" key={`s${round}`} defaultValue={draft.section} onChange={set('section')} />
+          <Button appearance="primary" isDisabled={busy || !draft.text || !draft.source} onClick={() => act(async () => { await invoke('addClaim', { claim: draft }); reset(); await reload(); })}>Add</Button>
           <Button isDisabled={busy || !draft.text || !draft.source || preview?.status === 'running'} onClick={() => act(() => start(draft))}>Try it first</Button>
         </Inline>
         {preview?.status === 'running' ? <Inline space="space.100" alignBlock="center"><Spinner size="small" /><Text>Trying this promise on all open work…</Text></Inline> : null}
         {preview?.status === 'done' ? (
-          <Box xcss={panel}><Preview isNew result={preview} busy={busy} onCancel={clear} onSave={() => act(async () => { await invoke('applyPreview', { id: preview.id }); clear(); setDraft({ text: '', source: '', section: '' }); await reload(); })} /></Box>
+          <Box xcss={panel}><Preview isNew result={preview} busy={busy} onCancel={clear} onSave={() => act(async () => { await invoke('applyPreview', { id: preview.id }); clear(); reset(); await reload(); })} /></Box>
         ) : null}
       </Stack>
       <Stack space="space.100">
         <Heading size="small">Import from a Confluence page</Heading>
         <Text size="small" color="color.text.subtle">Benar copies the promises it finds word for word, and flags them if the wording later disappears from the page. Benar has to be connected to Confluence on this site.</Text>
         <Inline space="space.100">
-          <Textfield aria-label="Confluence page link" placeholder="https://…/wiki/spaces/…/pages/123456/…" value={url} onChange={(e) => setUrl(e.target.value)} />
+          <Textfield aria-label="Confluence page link" placeholder="https://…/wiki/spaces/…/pages/123456/…" defaultValue={url} onChange={(e) => setUrl(e.target.value)} />
           <Button isDisabled={busy || !url} onClick={() => act(async () => setFound((await invoke('extractFromPage', { url })).candidates))}>{busy ? 'Reading…' : 'Find promises'}</Button>
         </Inline>
       </Stack>
       <Stack space="space.100">
         <Heading size="small">Find promises in pasted text</Heading>
-        <Textfield aria-label="Document name" placeholder="Document name, e.g. Security Addendum v2" value={paste.source} onChange={(e) => setPaste({ ...paste, source: e.target.value })} />
-        <TextArea aria-label="Document text" placeholder="Paste a DPA, security addendum or trust page" value={paste.text} onChange={(e) => setPaste({ ...paste, text: e.target.value })} />
+        <Textfield aria-label="Document name" placeholder="Document name, e.g. Security Addendum v2" defaultValue={paste.source} onChange={(e) => setPaste((p) => ({ ...p, source: e.target.value }))} />
+        <TextArea aria-label="Document text" placeholder="Paste a DPA, security addendum or trust page" defaultValue={paste.text} onChange={(e) => setPaste((p) => ({ ...p, text: e.target.value }))} />
         <Inline><Button isDisabled={busy || !paste.text || !paste.source} onClick={() => act(async () => setFound(await invoke('extractClaims', paste)))}>{busy ? 'Reading…' : 'Find promises'}</Button></Inline>
       </Stack>
     </Stack>
@@ -231,8 +236,9 @@ const terms = (t, claims) => Object.entries(t || {}).map(([id, v]) => {
 // Terms one customer negotiated for one promise.
 function OwnTerms({ data, reload }) {
   const [term, setTerm] = useState({ noticeDays: '' });
+  const [round, setRound] = useState(0);
   const { busy, act, errorBox } = useAct();
-  const save = (exempt) => act(async () => { await invoke('setTerm', { customerId: term.customer.value, claimId: term.claim.value, noticeDays: term.noticeDays, exempt }); setTerm({ ...term, noticeDays: '' }); await reload(); });
+  const save = (exempt) => act(async () => { await invoke('setTerm', { customerId: term.customer.value, claimId: term.claim.value, noticeDays: term.noticeDays, exempt }); setTerm((t) => ({ ...t, noticeDays: '' })); setRound((n) => n + 1); await reload(); });
   const ready = !busy && term.customer && term.claim;
   const wide = xcss({ width: '260px' });
   return (
@@ -241,9 +247,9 @@ function OwnTerms({ data, reload }) {
       <Text size="small" color="color.text.subtle">For a customer who negotiated a different notice period for one promise, or never agreed to it. Save with no days to go back to the standard terms.</Text>
       {errorBox}
       <Inline space="space.100" alignBlock="center" shouldWrap>
-        <Box xcss={wide}><Select inputId="term-customer" placeholder="Customer" options={data.customers.map((c) => ({ label: c.name, value: c.id }))} onChange={(customer) => setTerm({ ...term, customer })} /></Box>
-        <Box xcss={wide}><Select inputId="term-claim" placeholder="Promise" options={data.claims.map((c) => ({ label: `${c.source} ${c.section || ''} ${c.topic || ''}`, value: c.id }))} onChange={(claim) => setTerm({ ...term, claim })} /></Box>
-        <Textfield aria-label="Notice in days" placeholder="Notice in days" value={term.noticeDays} onChange={(e) => setTerm({ ...term, noticeDays: e.target.value })} />
+        <Box xcss={wide}><Select inputId="term-customer" placeholder="Customer" options={data.customers.map((c) => ({ label: c.name, value: c.id }))} onChange={(customer) => setTerm((t) => ({ ...t, customer }))} /></Box>
+        <Box xcss={wide}><Select inputId="term-claim" placeholder="Promise" options={data.claims.map((c) => ({ label: `${c.source} ${c.section || ''} ${c.topic || ''}`, value: c.id }))} onChange={(claim) => setTerm((t) => ({ ...t, claim }))} /></Box>
+        <Textfield aria-label="Notice in days" placeholder="Notice in days" key={round} defaultValue={term.noticeDays} onChange={(e) => setTerm((t) => ({ ...t, noticeDays: e.target.value }))} />
         <Button isDisabled={!ready} onClick={() => save(false)}>Save notice</Button>
         <Button appearance="subtle" isDisabled={!ready} onClick={() => save(true)}>Exempt</Button>
       </Inline>
@@ -253,10 +259,11 @@ function OwnTerms({ data, reload }) {
 
 export function Customers({ data, reload }) {
   const [csv, setCsv] = useState('');
+  const [round, setRound] = useState(0);
   const [result, setResult] = useState(null);
   const { busy, act, errorBox } = useAct();
   if (!data.isAdmin) return <Text>Only Jira admins can see which customers signed what.</Text>;
-  const run = (text) => act(async () => { const r = await invoke('importCustomers', { csv: text }); setResult(r); if (r.saved) { setCsv(''); await reload(); } });
+  const run = (text) => act(async () => { const r = await invoke('importCustomers', { csv: text }); setResult(r); if (r.saved) { setCsv(''); setRound((n) => n + 1); await reload(); } });
   const remove = (c) => <Button appearance="subtle" spacing="compact" isDisabled={busy} onClick={() => act(async () => { await invoke('deleteCustomer', { id: c.id }); await reload(); })}>Remove</Button>;
   return (
     <Stack space="space.300">
@@ -274,7 +281,7 @@ export function Customers({ data, reload }) {
         <Heading size="small">Import customers from CSV</Heading>
         <Text size="small" color="color.text.subtle">{CSV_HELP}</Text>
         <FilePicker label="CSV file" onChange={(files) => { if (files[0]) run(fromBase64(files[0].data)); }} />
-        <TextArea aria-label="CSV text" placeholder={'Name,Annual value,Notice days,Documents,Terms\nAcme,120000,30,DPA v3; Trust Center,C02=60'} value={csv} onChange={(e) => setCsv(e.target.value)} />
+        <TextArea aria-label="CSV text" placeholder={'Name,Annual value,Notice days,Documents,Terms\nAcme,120000,30,DPA v3; Trust Center,C02=60'} key={round} defaultValue={csv} onChange={(e) => setCsv(e.target.value)} />
         <Inline><Button isDisabled={busy || !csv.trim()} onClick={() => run(csv)}>Import</Button></Inline>
         {result?.errors.length ? <SectionMessage appearance="error" title="Nothing was imported"><Text>{result.errors.join(' ')}</Text></SectionMessage> : null}
         {result?.saved ? <SectionMessage appearance={result.unknown.length ? 'warning' : 'success'} title={`${result.saved} customers imported`}><Text>{result.unknown.length ? `No promise comes from: ${result.unknown.join(', ')}. Check the spelling of those document names.` : 'All their documents match promises on record.'}</Text></SectionMessage> : null}

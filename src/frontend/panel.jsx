@@ -35,6 +35,7 @@ function Finding({ f, onDecide, onReopen, busy }) {
         </Inline>
         <Box xcss={quote}><Text>"{f.claim?.text}"</Text></Box>
         <Text><Strong>This work item says:</Strong> "{f.changeQuote}"</Text>
+        {f.also ? <Text><Strong>A comment adds:</Strong> "{f.also}"</Text> : null}
         <Text>{f.why}</Text>
         {f.question ? <Text><Strong>To settle it:</Strong> {f.question}</Text> : null}
         {f.needsReview ? <Text color="color.text.subtle" size="small">Benar could not find the quoted words, so a person has to confirm this one.</Text> : null}
@@ -66,7 +67,7 @@ function Finding({ f, onDecide, onReopen, busy }) {
               <Stack space="space.100">
                 <TextArea
                   placeholder={noteFor === 'not_affected' ? 'Why is this promise not affected? (required)' : 'What will change in the design?'}
-                  value={note}
+                  defaultValue={note}
                   onChange={(e) => setNote(e.target.value)}
                 />
                 <Inline space="space.100">

@@ -8,15 +8,17 @@
    - the words in the work item that break it;
    - the customers, contract value and notice period affected.
 
+   Click **Suggest a safe version**. Benar proposes exact word changes, checks them, and shows that the new version breaks no promise. Select **Dismiss** for now to see the other route.
+
    Click **Notify customers**. Benar creates a linked task with the notice period and a draft notice (customer names stay on the admin-only Benar page). Move that task to Done: the panel now shows the earliest ship date.
 4. **Ask the agent.** Open **Ask Rovo**, switch the agent to **Benar**, and try *"Would moving our logs to a US region break a customer promise?"*.
-5. **Answer a security questionnaire.** On the Benar page, open **Questionnaire** and paste *"Where is customer data stored? Are you SOC 2 certified?"*. The first answer cites its source and warns about the open work items that are about to change it. The second has no promise on record, so Benar does not answer it.
-6. **Optional: workflow gate.** In a company-managed space, open **Space settings → Workflows**, edit the workflow, open the *Done* transition, and add the validator **Benar promise gate**. A work item with an open finding, or a notice period still running, can then no longer be moved to Done.
+5. **Answer a security questionnaire.** On the Benar page, open **Questionnaire** and paste *"Where is customer data stored? Are you SOC 2 certified?"*. The first answer cites its source and warns about the open work items that are about to change it. The second has no promise on record, so Benar does not answer it. Then open **Documents** and click **Find contradictions**: two of the sample promises cannot both be kept.
+6. **Optional: workflow gate.** In a company-managed space, open **Space settings → Workflows**, edit the workflow, open the *Done* transition, and add the validator **Benar promise gate**. A work item with an open finding, or a notice period still running, can then no longer be moved to Done. *Change the design* does not open the gate by itself either: the work item has to be edited, or the safe version applied, and pass a new check.
 7. **Optional: MCP.** The tools are off by default. In Atlassian Administration, open **Apps → Sites → your site → Connected apps → Benar → View app details** and select **Enable tools**. Then add this remote MCP server to any MCP client and sign in:
 
    `https://mcp.atlassian.com/forge/11b59eba-5b6c-41e2-a931-9ca3da5fb665`
 
-   Ask it to call `check-planned-change` with *"Move application logs to the us-east-1 bucket"*. If a tool answers "User consent required", do step 4 once and try again: Atlassian has confirmed a bug where apps that use both Jira and Confluence need to be used once in Rovo chat first.
+   Ask it to call `check-planned-change` with *"Move application logs to the us-east-1 bucket"*. For coding agents there is a ready-made skill: [`skills/benar/SKILL.md`](https://github.com/PugarHuda/benar/blob/main/skills/benar/SKILL.md). If a tool answers "User consent required", do step 4 once and try again: Atlassian has confirmed a bug where apps that use both Jira and Confluence need to be used once in Rovo chat first.
 
 To clean up, click **Remove sample promises** on the Benar page.
 
