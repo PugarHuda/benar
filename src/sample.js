@@ -1,7 +1,7 @@
 // Fictional company "Lumen Analytics" (product analytics SaaS). All names and numbers are made up.
 
 export const SAMPLE_CLAIMS = [
-  { id: 'C01', source: 'DPA v3', section: '§4.2', topic: 'Data location', text: 'Customer Data, including logs and backups that contain it, is stored and processed only in data centres in the European Union (Frankfurt and Dublin).', keywords: ['region', 'eu', 'us-east', 'data centre', 'datacenter'] },
+  { id: 'C01', source: 'DPA v3', section: '§4.2', topic: 'Data location', text: 'Customer Data, including logs and backups that contain it, is stored and processed only in data centres in the European Union (Frankfurt and Dublin).', keywords: ['region', 'eu', 'us-east', 'data centre', 'datacenter'], regions: ['eu-central-1', 'eu-west-1'] },
   { id: 'C02', source: 'DPA v3', section: '§6.1', topic: 'Subprocessors', text: 'Lumen gives customers at least 30 days written notice before adding or replacing a subprocessor that processes Customer Data.', keywords: ['vendor', 'subprocessor', 'third-party', 'third party', 'saas'] },
   { id: 'C03', source: 'DPA v3', section: '§8.3', topic: 'Deletion', text: 'Within 30 days of contract termination, Lumen deletes all Customer Data, including copies in backups.', keywords: ['delete', 'deletion', 'termination', 'backup'] },
   { id: 'C04', source: 'DPA v3', section: '§9.1', topic: 'Breach notice', text: 'Lumen notifies affected customers of a personal data breach within 48 hours of becoming aware of it.', keywords: ['breach', 'incident', 'notify'] },
@@ -23,7 +23,7 @@ export const SAMPLE_CLAIMS = [
 
 const doc = (...d) => d;
 export const SAMPLE_CUSTOMERS = [
-  { id: 'K01', name: 'Halden Bank', arr: 420000, noticeDays: 60, documents: doc('DPA v3', 'Security Addendum v2', 'AI Addendum', 'Security questionnaire (standard)') },
+  { id: 'K01', name: 'Halden Bank', arr: 420000, noticeDays: 60, documents: doc('DPA v3', 'Security Addendum v2', 'AI Addendum', 'Security questionnaire (standard)'), terms: { C02: { noticeDays: 90 } } },
   { id: 'K02', name: 'Mareva Health', arr: 310000, noticeDays: 90, documents: doc('DPA v3', 'Security Addendum v2', 'AI Addendum') },
   { id: 'K03', name: 'Oskar Logistics', arr: 185000, noticeDays: 30, documents: doc('DPA v3', 'Trust Center') },
   { id: 'K04', name: 'Brightwell Insurance', arr: 260000, noticeDays: 60, documents: doc('DPA v3', 'Security Addendum v2', 'Security questionnaire (standard)') },

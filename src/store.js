@@ -1,0 +1,135 @@
+// Storage, Jira access, permissions and the audit trail.
+import api, { route } from '@forge/api';
+import { kvs, WhereConditions } from '@forge/kvs';
+import { createHash, randomUUID } from 'node:crypto';
+import { adfToText, gateProperty } from './check.js';
+
+export const GENERATED_LABEL = 'benar-generated';
+export const DAILY_CHECK_LIMIT = 300; // ponytail: per-site cost guard on Forge LLM calls; raise or move to settings if real teams hit it
+
+// ---------- storage ----------
+export async function entriesByPrefix(prefix, max = Infinity) {
+  const out = [];
+  let cursor;
+  do {
+    let q = kvs.query().where('key', WhereConditions.beginsWith(prefix)).limit(100);
+    if (cursor) q = q.cursor(cursor);
+    const page = await q.getMany();
+    out.push(...page.results);
+    cursor = page.nextCursor;
+  } while (cursor && out.length < max);
+  return out;
+}
+const listByPrefix = async (prefix, max) => (await entriesByPrefix(prefix, max)).map((r) => r.value);
+
+export const listClaims = async () => (await listByPrefix('claim:')).sort((a, b) => a.id.localeCompare(b.id));
+export const listCustomers = async () => (await listByPrefix('customer:')).sort((a, b) => (b.arr || 0) - (a.arr || 0));
+export const listStates = () => listByPrefix('finding:');
+export const getState = (issueKey) => kvs.get(`finding:${issueKey}`);
+export const putState = (state) => kvs.set(`finding:${state.issueKey}`, state);
+export const claimsVersion = async () => (await kvs.get('meta:claimsVersion')) || 0;
+export const bumpClaimsVersion = async () => kvs.set('meta:claimsVersion', (await claimsVersion()) + 1);
+export const newId = (prefix) => `${prefix}${Date.now().toString(36).toUpperCase()}${randomUUID().slice(0, 2).toUpperCase()}`;
+export const textHash = (text) => createHash('sha256').update(text).digest('hex').slice(0, 16);
+export const today = () => new Date().toISOString().slice(0, 10);
+
+// One key per check instead of one counter, so checks that run at the same time are all counted.
+const usageKey = () => `usage:${today()}:`;
+export const usedToday = async () => (await entriesByPrefix(usageKey(), DAILY_CHECK_LIMIT)).length;
+export async function useCheckBudget() {
+  if ((await usedToday()) >= DAILY_CHECK_LIMIT) return false;
+  await kvs.set(`${usageKey()}${randomUUID()}`, 1, { ttl: { value: 3, unit: 'DAYS' } });
+  return true;
+}
+
+// ---------- audit trail: append only, nothing in the app edits or deletes entries ----------
+export async function audit(entry) {
+  const at = new Date().toISOString();
+  await kvs.set(`audit:${at}:${randomUUID().slice(0, 8)}`, { at, ...entry });
+}
+export const listAudit = async () => (await listByPrefix('audit:')).sort((a, b) => b.at.localeCompare(a.at));
+
+// ---------- product APIs ----------
+async function call(product, path, opts, as) {
+  const client = as === 'user' ? api.asUser() : api.asApp();
+  const res = await client[product === 'Confluence' ? 'requestConfluence' : 'requestJira'](path, { headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, ...opts });
+  if (!res.ok) throw new Error(`${product} ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  const body = await res.text(); // PUT property answers 200/201 with an empty body
+  return body ? JSON.parse(body) : null;
+}
+export const jira = (path, opts = {}, as = 'app') => call('Jira', path, opts, as);
+export const confluence = (path, opts = {}, as = 'app') => call('Confluence', path, opts, as);
+
+// ---------- permissions, always checked as the calling user ----------
+async function userHas(permission, issueKey) {
+  const q = new URLSearchParams({ permissions: permission, ...(issueKey ? { issueKey } : {}) });
+  const r = await jira(route`/rest/api/3/mypermissions?${q}`, {}, 'user');
+  return Boolean(r.permissions?.[permission]?.havePermission);
+}
+export const isAdmin = () => userHas('ADMINISTER');
+export async function requireAdmin() {
+  if (!(await isAdmin())) throw new Error('Only Jira admins can change promises, customers and sample data.');
+}
+export async function requireIssue(issueKey, permission = 'BROWSE_PROJECTS') {
+  if (!issueKey || !(await userHas(permission, issueKey).catch(() => false))) throw new Error('You do not have access to this work item.');
+}
+
+// Status and summary of the work items the caller may see. Jira leaves out the rest, issue security included.
+export async function fetchIssues(keys, as = 'user') {
+  const found = new Map();
+  for (let i = 0; i < keys.length; i += 100) {
+    const r = await jira(route`/rest/api/3/issue/bulkfetch`, { method: 'POST', body: JSON.stringify({ issueIdsOrKeys: keys.slice(i, i + 100), fields: ['summary', 'status'] }) }, as);
+    for (const x of r.issues || []) found.set(x.key, { summary: x.fields.summary, status: x.fields.status?.name, done: x.fields.status?.statusCategory?.key === 'done' });
+  }
+  return found;
+}
+
+// ---------- work items ----------
+export async function readIssue(issueKey) {
+  const i = await jira(route`/rest/api/3/issue/${issueKey}?fields=summary,description,labels,project,duedate`);
+  return {
+    key: i.key,
+    projectKey: i.fields.project.key,
+    labels: i.fields.labels || [],
+    duedate: i.fields.duedate || null,
+    summary: i.fields.summary || '',
+    text: `${i.fields.summary || ''}\n\n${adfToText(i.fields.description)}`.trim(),
+  };
+}
+
+const putProperty = (issueKey, value) => jira(route`/rest/api/3/issue/${issueKey}/properties/benar`, { method: 'PUT', body: JSON.stringify(value) });
+// Text changed and a check is queued: the gate stays closed until that check completes.
+export const markPending = (issueKey) => putProperty(issueKey, { open: 0, pending: true });
+export const setIssueProperty = (state) => putProperty(state.issueKey, gateProperty(state));
+
+export const adf = (blocks) => ({ type: 'doc', version: 1, content: blocks });
+export const para = (text) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+
+async function taskType(projectKey) {
+  const types = await jira(route`/rest/api/3/issue/createmeta/${projectKey}/issuetypes`, {}, 'user');
+  const list = types.issueTypes || types.values || [];
+  return list.find((t) => t.name === 'Task') || list.find((t) => !t.subtask);
+}
+
+export async function createIssue(projectKey, summary, blocks, extra = {}) {
+  const type = await taskType(projectKey);
+  const post = (fields) => jira(route`/rest/api/3/issue`, { method: 'POST', body: JSON.stringify({ fields }) }, 'user');
+  const fields = { project: { key: projectKey }, issuetype: { id: type.id }, summary: summary.slice(0, 250), description: adf(blocks) };
+  try {
+    return (await post({ ...fields, ...extra })).key;
+  } catch (e) {
+    if (!extra.assignee) throw e;
+    const { assignee: _drop, ...rest } = extra; // the owner may not be assignable in this space
+    return (await post({ ...fields, ...rest })).key;
+  }
+}
+
+export async function createLinkedTask(source, summary, blocks, owner) {
+  const key = await createIssue(source.projectKey, summary, blocks, { labels: [GENERATED_LABEL], ...(owner ? { assignee: { id: owner } } : {}) });
+  try {
+    await jira(route`/rest/api/3/issueLink`, { method: 'POST', body: JSON.stringify({ type: { name: 'Relates' }, inwardIssue: { key }, outwardIssue: { key: source.key } }) }, 'user');
+  } catch (e) {
+    console.warn('link failed', e.message);
+  }
+  return key;
+}

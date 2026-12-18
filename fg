@@ -1,4 +1,6 @@
 #!/bin/sh
-# ponytail: run Atlassian Forge CLI on the project's portable Node 24 (system node 26.3 is too old for it; `forge` on PATH is Foundry)
+# ponytail: Atlassian Forge CLI on portable Node 24 (system node too old, "forge" on PATH is Foundry).
+# System32 goes first: the CLI runs whoami.exe to protect its credentials file, and deletes that file
+# when it gets Git's whoami instead of the Windows one.
 D="$(cd "$(dirname "$0")" && pwd)"
-PATH="$D/.tools/node24:$PATH" exec "$D/.tools/node24/node.exe" "$(npm prefix -g)/node_modules/@forge/cli/out/bin/cli.js" "$@"
+PATH="/c/Windows/System32:$D/.tools/node24:$PATH" exec "$D/.tools/node24/node.exe" "$(cygpath "$APPDATA")/npm/node_modules/@forge/cli/out/bin/cli.js" "$@"

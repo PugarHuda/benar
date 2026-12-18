@@ -1,71 +1,131 @@
 import Resolver from '@forge/resolver';
 import { Queue } from '@forge/events';
-import * as app from './app.js';
-import { isOpen } from './check.js';
+import { kvs } from '@forge/kvs';
+import * as checks from './checks.js';
+import * as register from './register.js';
+import { isOpen, statusLabel } from './check.js';
+import { requireAdmin, requireIssue, markPending, useCheckBudget, listClaims, listCustomers, getState } from './store.js';
 
 const queue = new Queue({ key: 'benar-checks' });
-const enqueue = (issueKey, force = false) => queue.push({ body: { issueKey, force } });
+const job = (body) => queue.push({ body });
+const check = (issueKey, force = false) => job({ type: 'check', issueKey, force });
 
-// ---------- UI ----------
+// ---------- work item panel ----------
 const resolver = new Resolver();
 const issueKeyOf = (context) => context.extension?.issue?.key;
 
-resolver.define('issueView', ({ context }) => app.issueView(issueKeyOf(context)));
+resolver.define('issueView', ({ context }) => checks.issueView(issueKeyOf(context)));
 resolver.define('recheck', async ({ context }) => {
-  await enqueue(issueKeyOf(context), true);
+  await check(issueKeyOf(context), true);
   return { queued: true };
 });
 // Decisions open the workflow gate, so they need edit rights on the work item.
 resolver.define('decide', async ({ payload, context }) => {
-  await app.requireIssue(issueKeyOf(context), 'EDIT_ISSUES');
-  return app.decide(issueKeyOf(context), payload.claimId, payload.type, payload.note, context.accountId);
+  await requireIssue(issueKeyOf(context), 'EDIT_ISSUES');
+  return checks.decide(issueKeyOf(context), payload.claimId, payload.type, payload.note, context.accountId);
 });
 resolver.define('reopen', async ({ payload, context }) => {
-  await app.requireIssue(issueKeyOf(context), 'EDIT_ISSUES');
-  return app.reopen(issueKeyOf(context), payload.claimId);
+  await requireIssue(issueKeyOf(context), 'EDIT_ISSUES');
+  return checks.reopen(issueKeyOf(context), payload.claimId, context.accountId);
 });
 
-resolver.define('registerView', () => app.registerView());
-resolver.define('listProjects', () => app.listProjects());
-// The promise register and customer data are admin-only to change.
-const adminOnly = (fn) => async (req) => {
-  await app.requireAdmin();
-  return fn(req);
-};
-resolver.define('saveClaim', adminOnly(({ payload }) => app.saveClaim({ ...payload, status: payload.id ? payload.status : 'active' })));
-resolver.define('deleteClaim', adminOnly(({ payload }) => app.deleteClaim(payload.id)));
-resolver.define('saveCustomer', adminOnly(({ payload }) => app.saveCustomer(payload)));
-resolver.define('extractClaims', adminOnly(({ payload }) => app.extractClaims(payload.text, payload.source)));
-resolver.define('loadSample', adminOnly(async ({ payload }) => {
-  const keys = await app.loadSample(payload.projectKey);
-  for (const k of keys) await enqueue(k);
+// ---------- Benar page ----------
+resolver.define('registerView', () => register.registerView());
+resolver.define('listProjects', () => register.listProjects());
+resolver.define('answerQuestionnaire', ({ payload }) => register.answerQuestionnaire(payload.text));
+resolver.define('documentStatus', ({ payload }) => register.documentStatus(payload.source));
+
+// Everything that changes the register, shows customers or spends many checks is for Jira admins.
+const admin = (name, fn) => resolver.define(name, async ({ payload, context }) => {
+  await requireAdmin();
+  return fn(payload || {}, context.accountId);
+});
+admin('previewClaim', async (p, actor) => {
+  const id = await checks.startPreview(await register.cleanClaim(p.claim), { actor });
+  await job({ type: 'preview', id });
+  return { id };
+});
+admin('previewResult', (p) => kvs.get(`preview:${p.id}`));
+admin('applyPreview', (p, actor) => checks.applyPreview(p.id, actor));
+admin('saveDetails', async (p, actor) => register.saveDetails(await register.cleanClaim(p.claim), actor));
+// A new promise applies to work already under way, so all open work is judged against it.
+admin('addClaim', async (p, actor) => {
+  const claim = await register.cleanClaim({ ...p.claim, id: undefined });
+  await kvs.set(`claim:${claim.id}`, claim);
+  const id = await checks.startPreview(claim, { apply: true, actor });
+  await job({ type: 'preview', id });
+  return { id: claim.id };
+});
+admin('deleteClaim', async (p, actor) => {
+  await register.deleteClaim(p.id, actor);
+  await job({ type: 'cleanup' });
+});
+admin('extractClaims', (p) => register.extractClaims(p.text, p.source));
+admin('extractFromPage', (p) => register.extractFromPage(p.url));
+admin('importCustomers', (p, actor) => register.importCustomers(p.csv, actor));
+admin('deleteCustomer', (p, actor) => register.deleteCustomer(p.id, actor));
+admin('checkOpenWork', async (p) => {
+  const keys = await register.openWorkIn(p.projectKey);
+  for (const k of keys) await check(k);
+  return { queued: keys.length };
+});
+admin('auditView', () => register.auditView());
+admin('auditCsv', () => register.auditCsv());
+admin('runBenchmark', async () => {
+  await kvs.set('bench:latest', { ...(await kvs.get('bench:latest')), status: 'running', startedAt: new Date().toISOString() });
+  await job({ type: 'benchmark' });
+});
+admin('loadSample', async (p, actor) => {
+  const keys = await register.loadSample(p.projectKey, actor);
+  for (const k of keys) await check(k);
   return { created: keys };
-}));
-resolver.define('removeSample', adminOnly(() => app.removeSample()));
+});
+admin('removeSample', async (_p, actor) => {
+  await register.removeSample(actor);
+  await job({ type: 'cleanup' });
+});
 
 export const handler = resolver.getDefinitions();
 
-// ---------- background ----------
-export async function onIssueEvent(event) {
-  const created = event.eventType === 'avi:jira:created:issue';
-  const textChanged = (event.changelog?.items || []).some((i) => ['summary', 'description'].includes(i.field));
-  if (!created && !textChanged) return;
-  await app.markPending(event.issue.key);
-  await enqueue(event.issue.key);
+// The label next to the always-visible Benar section on a work item.
+export async function issueStatus({ extension }) {
+  const [label, type] = statusLabel(await getState(extension.issue.key));
+  return { status: { type: 'lozenge', value: { label, type } } };
 }
 
-export async function onCheck(event) {
-  await app.checkIssue(event.body.issueKey, { force: event.body.force });
+// ---------- background ----------
+export async function onIssueEvent(event) {
+  const key = event.issue.key;
+  const changed = (event.changelog?.items || []).map((i) => i.field);
+  // Jira events carry no labels, so a notify task is recognised by its stored link.
+  if (changed.includes('status') && (await kvs.get(`notice:${key}`))) await job({ type: 'notice', taskKey: key, actor: event.atlassianId });
+  const created = event.eventType === 'avi:jira:created:issue';
+  if (!created && !changed.includes('summary') && !changed.includes('description')) return;
+  await markPending(key);
+  await check(key);
+}
+
+export const onPageEvent = (event) => register.pageUpdated(event.content?.id);
+export const daily = () => register.snapshot();
+
+export async function onJob({ body }) {
+  if (body.type === 'preview') return checks.runPreview(body.id);
+  if (body.type === 'notice') return checks.noticeTaskMoved(body.taskKey, body.actor);
+  if (body.type === 'cleanup') return checks.dropRemovedPromises();
+  if (body.type === 'benchmark') return register.benchmark();
+  return checks.checkIssue(body.issueKey, { force: body.force });
 }
 
 // ---------- Rovo agent actions and MCP tools ----------
+const IMPACT = { major: 'BREAKS A PROMISE', minor: 'AT RISK', patch: 'NO PROMISE AFFECTED' };
 const brief = ({ findings, total }) => ({
-  verdict: findings.some((f) => f.verdict === 'breaks') ? 'BREAKS A PROMISE' : findings.some(isOpen) ? 'AT RISK' : 'NO PROMISE AFFECTED',
+  verdict: findings.some((f) => f.verdict === 'breaks') ? IMPACT.major : findings.some(isOpen) ? IMPACT.minor : IMPACT.patch,
   findings: findings.map((f) => ({
     verdict: f.verdict,
     promise: f.claim?.text,
     source: `${f.claim?.source} ${f.claim?.section}`.trim(),
     evidence: f.changeQuote,
+    confirmed_by_rule: f.rule && !f.ruleOnly ? `names ${f.rule.join(', ')}` : undefined,
     why: f.why,
     open_question: f.question || undefined,
     customers: f.exposure.count,
@@ -78,37 +138,44 @@ const brief = ({ findings, total }) => ({
 });
 
 export async function checkChangeAction(payload) {
-  const text = String(payload.change || '').trim().slice(0, 4000);
+  const text = String(payload.change || '').trim().slice(0, 12000);
   if (text.length < 10) return { error: 'Describe the planned change in a sentence or more.' };
-  if (!(await app.useCheckBudget())) return { error: 'Benar has reached its daily check limit on this site. Try again tomorrow.' };
-  const [claims, customers] = await Promise.all([app.listClaims(), app.listCustomers()]);
+  const [claims, customers] = await Promise.all([listClaims(), listCustomers()]);
   if (!claims.length) return { error: 'No promises recorded yet. Add them on the Benar page in Jira.' };
-  const { findings } = await app.judge(text, claims);
-  return brief(app.withExposure(findings, claims, customers));
+  if (!(await useCheckBudget())) return { error: 'Benar has reached its daily check limit on this site. Try again tomorrow.' };
+  const { findings } = await checks.judge(text, claims);
+  return brief(checks.withExposure(findings, claims, customers));
 }
 
 export async function workItemAction(payload) {
   const key = String(payload.issueKey || payload.context?.jira?.issueKey || '').trim().toUpperCase();
   if (!/^[A-Z][A-Z0-9_]+-\d+$/.test(key)) return { error: 'Give a work item key such as KAN-12.' };
   try {
-    await app.requireIssue(key);
+    await requireIssue(key);
   } catch {
     return { error: `No work item ${key} that you can see.` };
   }
-  const view = await app.issueView(key);
+  const view = await checks.issueView(key);
   if (view.pending) return { workItem: key, status: 'Not checked yet. Benar checks new and edited work items within a few minutes.' };
-  return { workItem: key, checkedAt: view.checkedAt, ...brief(view) };
+  return { workItem: key, checkedAt: view.checkedAt, ...brief(view), waiting_for_customer_notice: view.shipping.waiting || undefined, earliest_ship_date: view.shipping.shipAfter?.slice(0, 10) };
 }
 
 export async function findPromisesAction(payload) {
   const q = String(payload.query || '').toLowerCase();
-  const [claims, customers] = await Promise.all([app.listClaims(), app.listCustomers()]);
+  const { claims } = await register.registerView();
   const hits = claims.filter((c) => !q || [c.text, c.topic, c.source].join(' ').toLowerCase().includes(q));
   return {
-    promises: hits.slice(0, 30).map((c) => {
-      const signed = customers.filter((cu) => (cu.documents || []).includes(c.source));
-      return { id: c.id, promise: c.text, source: `${c.source} ${c.section}`.trim(), topic: c.topic, status: c.status, customers: signed.length };
-    }),
+    promises: hits.slice(0, 30).map((c) => ({ id: c.id, promise: c.text, source: `${c.source} ${c.section}`.trim(), topic: c.topic, standing: c.standing, customers: c.signed })),
     total: hits.length,
   };
+}
+
+export const openDecisionsAction = async () => ({ open_decisions: await register.openDecisions() });
+
+export async function questionnaireAction(payload) {
+  try {
+    return { answers: await register.answerQuestionnaire(payload.questions) };
+  } catch (e) {
+    return { error: e.message };
+  }
 }

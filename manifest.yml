@@ -7,6 +7,17 @@ modules:
       render: native
       title: Benar
       icon: resource:icons;benar.svg
+  jira:issueContext:
+    - key: benar-context
+      resource: panel
+      resolver:
+        function: resolver
+      render: native
+      title: Benar
+      label: Promises to customers
+      icon: resource:icons;benar.svg
+      dynamicProperties:
+        function: issue-status
   jira:globalPage:
     - key: benar-register
       resource: register
@@ -20,11 +31,18 @@ modules:
       name: Benar promise gate
       description: Blocks the transition while Benar has an open finding about a
         promise to customers on this work item.
-      expression: "issue.properties['benar'] == null || (issue.properties['benar'].open
-        == 0 && issue.properties['benar'].pending != true)"
-      errorMessage: "Benar: this work item would make a promise to customers untrue, or
-        its latest edit has not been checked yet. Open the Benar panel and record a
-        decision for each finding, or wait for the check to finish."
+      expression: >-
+        let p = issue.properties?.benar;
+        p == null || (p.pending != true && p.open == 0 && p.waiting != true &&
+        (p.shipAfter == null || new Date(p.shipAfter) <= new Date()))
+      errorMessage:
+        expression: >-
+          let p = issue.properties?.benar;
+          p == null ? "Benar: not checked yet." :
+          p.pending == true ? "Benar: the latest edit has not been checked yet. Wait for the check to finish, or select Check again in the Benar panel." :
+          p.open > 0 ? "Benar: this work item would make a promise to customers untrue. Open the Benar panel and record a decision for each finding." :
+          p.waiting == true ? "Benar: customers have not been notified yet. Send the notice and move its task to Done first." :
+          "Benar: the customer notice period is still running. Earliest ship date: " + p.shipAfter.slice(0, 10) + "."
       projectTypes: [ 'company-managed', 'team-managed' ]
   trigger:
     - key: benar-issue-events
@@ -34,10 +52,42 @@ modules:
         - avi:jira:updated:issue
       filter:
         ignoreSelf: true
+    - key: benar-page-events
+      function: on-page-event
+      events:
+        - avi:confluence:updated:page
+  scheduledTrigger:
+    - key: benar-daily
+      function: daily
+      interval: day
+  jira:entityProperty:
+    - key: benar-property
+      entityType: issue
+      propertyKey: benar
+      values:
+        - path: open
+          type: number
+          searchAlias: benarOpen
+        - path: impact
+          type: string
+          searchAlias: benarImpact
+        - path: shipAfter
+          type: date
+          searchAlias: benarShipAfter
+  macro:
+    - key: benar-standing
+      resource: macro
+      resolver:
+        function: resolver
+      render: native
+      title: Benar promise status
+      description: Shows whether planned work conflicts with the promises in a document.
+      icon: resource:icons;benar.svg
+      config: true
   consumer:
     - key: benar-check-consumer
       queue: benar-checks
-      function: on-check
+      function: on-job
   llm:
     - key: benar-llm
       model:
@@ -57,6 +107,8 @@ modules:
         - check-planned-change
         - get-work-item-findings
         - find-promises
+        - list-open-decisions
+        - answer-questionnaire
   rovo:mcp:
     - key: benar-mcp
       name: Benar promise check
@@ -64,6 +116,8 @@ modules:
         - check-planned-change
         - get-work-item-findings
         - find-promises
+        - list-open-decisions
+        - answer-questionnaire
   action:
     - key: check-planned-change
       name: Check a planned change
@@ -78,7 +132,7 @@ modules:
           type: string
           required: true
           description: A plain description of what will be built or changed, in a sentence
-            or more.
+            or more. A pull request description or a diff also works.
     - key: get-work-item-findings
       name: Get Benar findings for a work item
       function: action-work-item
@@ -104,13 +158,39 @@ modules:
           type: string
           required: false
           description: A word or topic to filter by. Leave empty to list all promises.
+    - key: list-open-decisions
+      name: List open promise decisions
+      function: action-open
+      actionVerb: GET
+      description: Lists work items with promise findings nobody has decided on yet,
+        oldest first, with how long each has waited and what is at stake.
+      inputs: {}
+    - key: answer-questionnaire
+      name: Answer a security questionnaire
+      function: action-questionnaire
+      actionVerb: GET
+      description: Answers customer security questions using only promises on record,
+        cites each source, and warns when work in progress is about to change an answer.
+      inputs:
+        questions:
+          title: Questions
+          type: string
+          required: true
+          description: One or more questions from the customer, as written.
   function:
     - key: resolver
       handler: index.handler
+    - key: issue-status
+      handler: index.issueStatus
     - key: on-issue-event
       handler: index.onIssueEvent
-    - key: on-check
-      handler: index.onCheck
+    - key: on-page-event
+      handler: index.onPageEvent
+    - key: daily
+      handler: index.daily
+      timeoutSeconds: 300
+    - key: on-job
+      handler: index.onJob
       timeoutSeconds: 600
     - key: action-check
       handler: index.checkChangeAction
@@ -118,11 +198,17 @@ modules:
       handler: index.workItemAction
     - key: action-find
       handler: index.findPromisesAction
+    - key: action-open
+      handler: index.openDecisionsAction
+    - key: action-questionnaire
+      handler: index.questionnaireAction
 resources:
   - key: panel
     path: src/frontend/panel.jsx
   - key: register
     path: src/frontend/register.jsx
+  - key: macro
+    path: src/frontend/macro.jsx
   - key: icons
     path: static/icons
   - key: agent
@@ -137,6 +223,11 @@ app:
       - promises
       - compliance
       - change-risk
+  compatibility:
+    jira:
+      required: true
+    confluence:
+      required: false
   id: ari:cloud:ecosystem::app/11b59eba-5b6c-41e2-a931-9ca3da5fb665
 permissions:
   scopes:
@@ -145,3 +236,5 @@ permissions:
     - read:jira-user
     - storage:app
     - manage:jira-configuration
+    - read:page:confluence
+    - read:confluence-content.summary

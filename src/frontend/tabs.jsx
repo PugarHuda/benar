@@ -1,0 +1,186 @@
+// The tabs that mostly show things: work items, documents, questionnaire, audit trail, accuracy.
+import React, { useEffect, useState } from 'react';
+import {
+  Box, Button, DynamicTable, EmptyState, FileCard, Heading, Inline, LineChart, Link, Lozenge, ProgressBar, SectionMessage, Select, Spinner, Stack, Text, TextArea, User, xcss,
+} from '@forge/react';
+import { invoke } from '@forge/bridge';
+import { cell, head, money, panel, useAct } from './common.jsx';
+
+const IMPACT = { major: 'removed', minor: 'moved', patch: 'success' };
+const percent = (n) => `${Math.round(n * 100)}%`;
+
+function Decision({ s }) {
+  if (s.open) {
+    return (
+      <Stack space="space.050">
+        <Lozenge appearance="removed">{`${s.open} open`}</Lozenge>
+        {s.overdue ? <Lozenge appearance="removed" isBold>{`Overdue: ${s.waitedDays} days`}</Lozenge> : null}
+        {s.done ? <Lozenge appearance="removed" isBold>Already done</Lozenge> : null}
+      </Stack>
+    );
+  }
+  if (s.shipping.waiting) return <Lozenge appearance="moved">Notice not sent</Lozenge>;
+  if (s.shipping.shipAfter && new Date(s.shipping.shipAfter) > new Date()) return <Lozenge appearance="inprogress">{`Not before ${s.shipping.shipAfter.slice(0, 10)}`}</Lozenge>;
+  return <Lozenge appearance="success">Decided</Lozenge>;
+}
+
+export function WorkItems({ data, projects }) {
+  const [project, setProject] = useState(null);
+  const [message, setMessage] = useState(null);
+  const { busy, act, errorBox } = useAct();
+  return (
+    <Stack space="space.200">
+      {errorBox}
+      {data.items.length ? (
+        <DynamicTable
+          rowsPerPage={20}
+          head={head('Work item', 'Impact', 'Promises', 'Customers', 'Contract value', 'Decision')}
+          rows={data.items.map((s) => ({
+            key: s.issueKey,
+            cells: [
+              cell('i', <Link href={`/browse/${s.issueKey}`}>{`${s.issueKey} ${s.summary || ''}`}</Link>),
+              cell('m', <Lozenge appearance={IMPACT[s.impact]}>{s.impact}</Lozenge>),
+              cell('f', s.promises.join(', ')),
+              cell('c', String(s.total.count)),
+              cell('v', money(s.total.arr)),
+              cell('s', <Decision s={s} />),
+            ],
+          }))}
+        />
+      ) : <EmptyState header="No work item affects a promise yet" description="Benar checks every new and edited work item. Findings show up here." />}
+      {data.isAdmin ? (
+        <Stack space="space.100">
+          <Heading size="small">Check work that is already open</Heading>
+          <Text size="small" color="color.text.subtle">Benar checks work items when they are created or edited. This checks the 50 most recently updated open ones in a space now.</Text>
+          <Inline space="space.100" alignBlock="center">
+            <Box xcss={xcss({ width: '260px' })}><Select inputId="scan-space" placeholder="Space" options={projects} onChange={setProject} /></Box>
+            <Button isDisabled={busy || !project} onClick={() => act(async () => { const r = await invoke('checkOpenWork', { projectKey: project.value }); setMessage(`Checking ${r.queued} work items in the background.`); })}>Check open work</Button>
+          </Inline>
+          {message ? <Text>{message}</Text> : null}
+        </Stack>
+      ) : null}
+      <Text size="small" color="color.text.subtle">{'Search in Jira with: benarOpen > 0, benarImpact = "major" or benarShipAfter > now().'}</Text>
+    </Stack>
+  );
+}
+
+export function Documents({ data }) {
+  const { standing, history } = data;
+  const points = history.map((h) => ({ day: h.day, score: h.score, series: 'All promises' }));
+  return (
+    <Stack space="space.300">
+      <Text>{`${standing.score}% of promises hold: no open work conflicts with them and no change has been announced.`}</Text>
+      <DynamicTable
+        head={head('Document', 'Holds', '', 'Changing', 'At risk', 'Would break')}
+        rows={standing.documents.map((d) => ({
+          key: d.source,
+          cells: [
+            cell('s', d.source),
+            cell('b', <ProgressBar ariaLabel={`${d.source}: ${d.holds} of ${d.total} promises hold`} value={d.holds / d.total} appearance={d.holds === d.total ? 'success' : 'default'} />),
+            cell('p', `${d.holds} of ${d.total}`),
+            cell('c', String(d.changing)),
+            cell('r', String(d.at_risk)),
+            cell('t', String(d.threatened)),
+          ],
+        }))}
+      />
+      {points.length > 1
+        ? <LineChart data={points} xAccessor="day" yAccessor="score" colorAccessor="series" title="Promises that hold, % per day" height={260} />
+        : <Text size="small" color="color.text.subtle">Benar saves this score once a day. The history chart appears after two days.</Text>}
+      <Text size="small" color="color.text.subtle">To show a document's status to its readers, add the "Benar promise status" macro to a Confluence page. It shows no work items and no customers.</Text>
+    </Stack>
+  );
+}
+
+export function Questionnaire() {
+  const [text, setText] = useState('');
+  const [answers, setAnswers] = useState(null);
+  const { busy, act, errorBox } = useAct();
+  return (
+    <Stack space="space.200">
+      <Text>Paste questions from a customer security questionnaire. Benar answers only from promises on record, cites each one, and warns when open work is about to change the answer.</Text>
+      {errorBox}
+      <TextArea aria-label="Questions" placeholder={'Where is customer data stored?\nDo you use our data to train AI models?'} value={text} onChange={(e) => setText(e.target.value)} />
+      <Inline><Button appearance="primary" isDisabled={busy || text.trim().length < 8} onClick={() => act(async () => setAnswers(await invoke('answerQuestionnaire', { text })))}>{busy ? 'Answering…' : 'Answer'}</Button></Inline>
+      {(answers || []).map((a, i) => (
+        <Box key={`${i}${a.question}`} xcss={panel}>
+          <Stack space="space.100">
+            <Text weight="semibold">{a.question}</Text>
+            {a.basis.length ? <Text>{a.answer}</Text> : <Inline space="space.100" alignBlock="center"><Lozenge appearance="moved">No promise on record</Lozenge><Text>Ask the security team.</Text></Inline>}
+            {a.basis.map((b) => <Text key={b.promise} size="small" color="color.text.subtle">{`${b.source}: "${b.promise}"`}</Text>)}
+            {a.changing.length ? (
+              <SectionMessage appearance="warning" title="This answer may stop being true">
+                {a.changing.map((w) => <Text key={w.issueKey}><Link href={`/browse/${w.issueKey}`}>{`${w.issueKey} ${w.summary}`}</Link></Text>)}
+              </SectionMessage>
+            ) : null}
+          </Stack>
+        </Box>
+      ))}
+    </Stack>
+  );
+}
+
+export function Audit({ data }) {
+  const [log, setLog] = useState(null);
+  const { act, errorBox } = useAct();
+  useEffect(() => { if (data.isAdmin) act(async () => setLog(await invoke('auditView'))); }, []);
+  if (!data.isAdmin) return <Text>Only Jira admins can see the audit trail.</Text>;
+  if (!log) return <Stack>{errorBox || <Spinner label="Loading audit trail" />}</Stack>;
+  return (
+    <Stack space="space.200">
+      <Text>Every finding, decision, customer notice and change to a promise: who, when, and the words that led to it. Benar only adds entries; it never edits or removes them.</Text>
+      {errorBox}
+      <FileCard fileName={`benar-audit-${new Date().toISOString().slice(0, 10)}.csv`} fileType="text/csv" onDownload={async () => new Blob([`﻿${await invoke('auditCsv')}`], { type: 'text/csv' })} />
+      <DynamicTable
+        rowsPerPage={20}
+        emptyView="Nothing recorded yet."
+        head={head('When', 'Who', 'What', 'Work item', 'Detail')}
+        rows={log.entries.map((e, i) => ({
+          key: `${e.at}${i}`,
+          cells: [
+            cell('t', new Date(e.at).toLocaleString()),
+            cell('w', !e.actor || ['Benar', 'Jira'].includes(e.actor) ? e.actor || '' : <User accountId={e.actor} />),
+            cell('a', e.action),
+            cell('i', e.issueKey ? <Link href={`/browse/${e.issueKey}`}>{e.issueKey}</Link> : ''),
+            cell('d', [e.source, e.detail, e.evidence].filter(Boolean).join(' · ')),
+          ],
+        }))}
+      />
+      {log.total > log.entries.length ? <Text size="small" color="color.text.subtle">{`Showing the latest ${log.entries.length} of ${log.total}. The CSV has all of them.`}</Text> : null}
+    </Stack>
+  );
+}
+
+export function Accuracy({ data, reload }) {
+  const { busy, act, errorBox } = useAct();
+  const b = data.bench;
+  // A run that died (redeploy, timeout) must not spin forever.
+  const running = b?.status === 'running' && Date.now() - new Date(b.startedAt).getTime() < 12 * 60 * 1000;
+  useEffect(() => {
+    if (!running) return undefined;
+    const t = setInterval(reload, 6000);
+    return () => clearInterval(t);
+  }, [running]);
+  const row = (name, s) => ({ key: name, cells: [cell('n', name), cell('p', percent(s.precision)), cell('r', percent(s.recall)), cell('c', `${s.caught} of ${s.breaking}`), cell('h', `${s.held} of ${s.harmless}`)] });
+  const ids = (list) => list.map((m) => `${m.id} (${m.promises.join(', ')})`).join(', ') || 'none';
+  return (
+    <Stack space="space.200">
+      <Text>60 planned changes with known answers, judged against the 18 sample promises. 30 affect a promise; 30 are harmless, and half of those are in the same area as one. The labels were written before the model first ran.</Text>
+      {errorBox}
+      {b?.benar ? (
+        <Stack space="space.150">
+          <DynamicTable head={head('Method', 'Precision', 'Recall', 'Risky changes caught', 'Harmless changes held up')} rows={[row('Benar', b.benar), row('Keyword search', b.keywords)]} />
+          <Text size="small" color="color.text.subtle">{`Run on this site ${new Date(b.at).toLocaleString()} with ${b.model}, ${b.cases} of ${b.of} cases.${b.failed?.length ? ` No usable model answer for ${b.failed.map((f) => f.id).join(', ')}; in Jira such a work item stays blocked until it is checked again.` : ''}`}</Text>
+          <Text size="small">{`Missed: ${ids(b.benar.misses)}. False alarms: ${ids(b.benar.falseAlarms)}.`}</Text>
+        </Stack>
+      ) : null}
+      {data.isAdmin ? (
+        <Inline space="space.100" alignBlock="center">
+          <Button isDisabled={busy || running} onClick={() => act(async () => { await invoke('runBenchmark'); await reload(); })}>{b?.benar ? 'Run it again' : 'Run it on this site'}</Button>
+          {running ? <Spinner size="small" /> : null}
+          <Text size="small" color="color.text.subtle">{running ? 'Running 60 live checks. This takes a few minutes.' : 'Makes 60 live model calls.'}</Text>
+        </Inline>
+      ) : null}
+    </Stack>
+  );
+}
