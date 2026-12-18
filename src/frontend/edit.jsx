@@ -229,7 +229,9 @@ export function Promises({ data, reload }) {
                 {c.status === 'revising' ? <Lozenge appearance="moved">Being revised</Lozenge> : null}
                 {c.drifted ? <Lozenge appearance="moved">No longer on its page</Lozenge> : null}
                 {c.until ? <Text size="small" color="color.text.subtle">{`Ends ${c.until}`}</Text> : null}
-                <Text size="small" color="color.text.subtle">{c.touched ? `Last touched by work ${new Date(c.touched).toLocaleDateString()}` : 'No work has touched it yet'}</Text>
+                {c.touched && Date.now() - new Date(c.touched).getTime() < 90 * 86400000
+                  ? <Text size="small" color="color.text.subtle">{`Last touched by work ${new Date(c.touched).toLocaleDateString()}`}</Text>
+                  : <Lozenge appearance="default">{c.touched ? 'Untested 90+ days' : 'Untested by work'}</Lozenge>}
               </Stack>
             )),
             cell('k', String(c.signed)),

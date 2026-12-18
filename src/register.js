@@ -448,7 +448,7 @@ export async function auditCsv(claimId) {
   const about = (e) => e.promise === claim.text || work.has(e.issueKey) || new RegExp(`\\b${claimId}\\b`).test(e.detail || '');
   const entries = claim ? all.filter(about) : all;
   const rows = entries.reverse().map((e) => [e.at, e.actor, e.action, e.issueKey, e.promise, e.source, e.detail, e.evidence]);
-  if (claim) rows.unshift([new Date().toISOString(), 'Benar', 'Evidence for one promise', '', claim.text, `${claim.source} ${claim.section || ''}`.trim(), `Standing now: ${claimStanding(claimId, states)}. Work items that touched it: ${[...work].join(', ') || 'none'}`, 'The seal below covers the full audit trail; check it against the full CSV.']);
+  if (claim) rows.unshift([new Date().toISOString(), 'Benar', 'Evidence for one promise', '', claim.text, `${claim.source} ${claim.section || ''}`.trim(), `Standing now: ${claimStanding(claimId, states)}. Work items that touched it: ${[...work].join(', ') || 'none'}`, 'The seal below covers the full audit trail. To verify it, press Seal and verify on the Audit trail tab: it recomputes every daily hash and names the first seal whose entries changed. Keep the hash below and compare it later.']);
   const seal = seals[seals.length - 1];
   if (seal) rows.push([seal.at, 'Benar', 'Audit trail sealed', '', '', '', `Entries up to ${seal.lastKey.slice(6, 30)}`, `sha256 ${seal.hash}`]);
   return toCsv(['Time (UTC)', 'Who (Atlassian account ID)', 'Action', 'Work item', 'Promise', 'Source', 'Detail', 'Evidence'], rows);

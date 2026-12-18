@@ -49,6 +49,7 @@ Closest Codegeist 2026 entries track promise *dates* (RippleGuard, Kept) or cont
 - Notify customers also gives a rollout in steps per customer notice period; questionnaire answers that are sent become promises; checks from Rovo and MCP leave receipts.
 - Subtasks are read like comments: they can add a finding, never clear one, and they are not part of the text hash the gate compares. Linked Confluence pages are not read: their readers are not the work item's readers, and a finding quotes its evidence.
 - The Monday digest checks each owner's access to every work item it lists; the questionnaire comment names no other work item and gives no count.
+- The hourly AI allowance also appears to be shared between the development and production environments: on 2026-12-18 a production random run and a development benchmark in the same hour used it up together. So no benchmark runs in development during judging.
 - The sample's six work items carry a recorded result, keyed by their exact text and the exact sample promises. Judges share one hourly AI allowance; this keeps the first five minutes from depending on it. *Check again* bypasses it.
 - Contract PDFs are read with pdf.js inside Forge (`unpdf/pdfjs`); only the text goes to the model, as with pasted text.
 - Region names (Ohio, Frankfurt) map to AWS region ids in code. Other clouds' place names are not mapped yet.
