@@ -82,7 +82,7 @@ export async function fetchIssues(keys, as = 'user') {
   const found = new Map();
   for (let i = 0; i < keys.length; i += 100) {
     const r = await jira(route`/rest/api/3/issue/bulkfetch`, { method: 'POST', body: JSON.stringify({ issueIdsOrKeys: keys.slice(i, i + 100), fields: ['summary', 'status'] }) }, as);
-    for (const x of r.issues || []) found.set(x.key, { summary: x.fields.summary, status: x.fields.status?.name, done: x.fields.status?.statusCategory?.key === 'done' });
+    for (const x of r.issues || []) found.set(x.key, { id: x.id, summary: x.fields.summary, status: x.fields.status?.name, done: x.fields.status?.statusCategory?.key === 'done' });
   }
   return found;
 }
@@ -114,17 +114,14 @@ export async function readComments(issueKey, since) {
     .slice(-6000);
 }
 
-// Subtasks and linked Confluence pages say more about the plan. Like comments, they can add a finding, never clear one.
-// ponytail: read when the work item itself is checked; editing only a subtask or the page waits for the next check
+// Subtasks say more about the plan. Like comments, they can add a finding, never clear one. They share the parent's
+// security level, so whoever sees the finding may see them. Linked Confluence pages are left out on purpose: their
+// readers are not the work item's readers, and a finding would quote them.
+// ponytail: read when the work item itself is checked; editing only a subtask waits for the next check
 export async function readContext(issueKey) {
   const i = await jira(route`/rest/api/3/issue/${issueKey}?fields=subtasks`);
   const subtasks = (i.fields.subtasks || []).slice(0, 30).map((x) => `- ${x.fields?.summary || ''}`);
-  const links = await jira(route`/rest/api/3/issue/${issueKey}/remotelink`).catch(() => []);
-  const ids = [...new Set((links || []).map((l) => String(l.object?.url || '').match(/\/wiki\/.*(?:\/pages\/|pageId=)(\d+)/)?.[1]).filter(Boolean))].slice(0, 2);
-  const pages = await Promise.all(ids.map((id) => confluence(route`/wiki/api/v2/pages/${id}?body-format=atlas_doc_format`)
-    .then((p) => `Linked Confluence page "${p.title}":\n${adfToText(JSON.parse(p.body.atlas_doc_format.value)).slice(0, 4000)}`)
-    .catch(() => null)));
-  return [subtasks.length ? `Subtasks:\n${subtasks.join('\n')}` : '', ...pages].filter(Boolean).join('\n\n');
+  return subtasks.length ? `Subtasks:\n${subtasks.join('\n')}` : '';
 }
 // What else was said about the plan, as the model reads it after the work item's own text.
 export const planTalk = (comments, context) => [comments && `Comments since then, oldest first. A later comment can change the plan above:\n${comments}`, context && `More about this plan:\n${context}`].filter(Boolean).join('\n\n');

@@ -47,7 +47,8 @@ Closest Codegeist 2026 entries track promise *dates* (RippleGuard, Kept) or cont
 - The gate reads Benar's storage through a validator function, not the issue property: anyone who can edit a work item can change that property. The property stays for JQL.
 - An edit that clears a finding is recorded and the promise owner is told, so rewording a work item until Benar is quiet is visible.
 - Notify customers also gives a rollout in steps per customer notice period; questionnaire answers that are sent become promises; checks from Rovo and MCP leave receipts.
-- Subtasks and linked Confluence pages are read like comments: they can add a finding, never clear one, and they are not part of the text hash the gate compares.
+- Subtasks are read like comments: they can add a finding, never clear one, and they are not part of the text hash the gate compares. Linked Confluence pages are not read: their readers are not the work item's readers, and a finding quotes its evidence.
+- The Monday digest checks each owner's access to every work item it lists; the questionnaire comment names no other work item and gives no count.
 - The sample's six work items carry a recorded result, keyed by their exact text and the exact sample promises. Judges share one hourly AI allowance; this keeps the first five minutes from depending on it. *Check again* bypasses it.
 - Contract PDFs are read with pdf.js inside Forge (`unpdf/pdfjs`); only the text goes to the model, as with pasted text.
 - Region names (Ohio, Frankfurt) map to AWS region ids in code. Other clouds' place names are not mapped yet.

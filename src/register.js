@@ -351,7 +351,7 @@ export async function answerWorkItem(issueKey) {
     p(a.question, true),
     p(a.basis.length ? a.answer : 'No promise on record. Ask the security team.'),
     ...a.basis.map((b) => p(`Source: ${b.source}: "${b.promise}"`)),
-    ...(a.changing.length ? [p(`Warning: ${a.changing.length} work ${a.changing.length === 1 ? 'item' : 'items'} in progress may make this answer untrue. See the Benar page.`)] : []),
+    ...(a.changing.length ? [p('Warning: work in progress may make this answer untrue. Check the Benar page before you send it.')] : []),
   ])];
   await jira(route`/rest/api/3/issue/${issueKey}/comment`, { method: 'POST', body: JSON.stringify({ body: { type: 'doc', version: 1, content }, properties: [{ key: 'sd.public.comment', value: { internal: true } }] }) });
   await kvs.set(`answered:${issueKey}`, seen); // only once answered, so a failed try is tried again on the next edit
@@ -371,7 +371,12 @@ export async function weeklyDigest(now = new Date()) {
       owed.set(c.owner, [...(owed.get(c.owner) || []), { key: s.issueKey, summary: issues.get(s.issueKey).summary, promise: `${c.source} ${c.section || ''}`.trim(), since: f.since || s.checkedAt }]);
     }
   }
-  for (const [owner, list] of owed) {
+  for (const [owner, all] of owed) {
+    // Read as the app, so each owner hears only about work items they may see.
+    const ok = await jira(route`/rest/api/3/permissions/check`, { method: 'POST', body: JSON.stringify({ accountId: owner, projectPermissions: [{ permissions: ['BROWSE_PROJECTS'], issues: all.map((x) => Number(issues.get(x.key).id)) }] }) })
+      .then((r) => new Set((r.projectPermissions?.[0]?.issues || []).map(String))).catch(() => new Set());
+    const list = all.filter((x) => ok.has(String(issues.get(x.key).id)));
+    if (!list.length) continue;
     list.sort((a, b) => a.since.localeCompare(b.since));
     const lines = list.slice(0, 20).map((x) => `${x.key} ${x.summary}: ${x.promise}, waiting since ${x.since.slice(0, 10)}`);
     await jira(route`/rest/api/3/issue/${list[0].key}/notify`, { method: 'POST', body: JSON.stringify({ subject: `Benar: ${list.length} ${list.length === 1 ? 'decision waits' : 'decisions wait'} on promises you own`, textBody: lines.join('\n'), to: { users: [{ accountId: owner }] } }) })

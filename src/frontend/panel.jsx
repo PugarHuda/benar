@@ -34,8 +34,8 @@ function Finding({ f, onDecide, onReopen, busy }) {
           {f.claim?.owner ? <User accountId={f.claim.owner} /> : null}
         </Inline>
         <Box xcss={quote}><Text>"{f.claim?.text}"</Text></Box>
-        <Text><Strong>{f.elsewhere ? 'A comment, subtask or linked page says:' : 'This work item says:'}</Strong> "{f.changeQuote}"</Text>
-        {(f.also || []).map((q) => <Text key={q}><Strong>A comment, subtask or linked page adds:</Strong> "{q}"</Text>)}
+        <Text><Strong>{f.elsewhere ? 'A comment or subtask says:' : 'This work item says:'}</Strong> "{f.changeQuote}"</Text>
+        {(f.also || []).map((q) => <Text key={q}><Strong>A comment or subtask adds:</Strong> "{q}"</Text>)}
         <Text>{f.why}</Text>
         {f.question ? <Text><Strong>To settle it:</Strong> {f.question}</Text> : null}
         {f.needsReview ? <Text color="color.text.subtle" size="small">Benar could not find the quoted words, so a person has to confirm this one.</Text> : null}
