@@ -1,7 +1,7 @@
 // The Benar page: register of promises and customers, imports, exports, questionnaires and sample data.
 import { getAppContext, route } from '@forge/api';
 import { kvs } from '@forge/kvs';
-import { CLAIMS_SCHEMA, ANSWERS_SCHEMA, CONFLICTS_SCHEMA, verifyConflicts, rollout, rolloutWithoutNames, exposure, isOpen, isHeld, isLive, statusLabel, impact, shipping, standing, claimStanding, customersFromCsv, toCsv, adfToText, norm, sealHash, verifySeals } from './check.js';
+import { CLAIMS_SCHEMA, ANSWERS_SCHEMA, CONFLICTS_SCHEMA, verifyConflicts, rollout, rolloutWithoutNames, exposure, isOpen, isHeld, isLive, statusLabel, impact, shipping, standing, claimStanding, customersFromCsv, toCsv, adfToText, norm, sealHash, verifySeals, flagdConfig } from './check.js';
 import { SAMPLE_CLAIMS, SAMPLE_CUSTOMERS, SAMPLE_ISSUES } from './sample.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
@@ -68,8 +68,8 @@ export async function endPromises(day = today()) {
 const DAY = 86400000;
 
 export async function registerView() {
-  const [claims, customers, all, admin, used, bench, history, conflicts] = await Promise.all([
-    listClaims(), listCustomers(), listStates(), isAdmin(), usedToday(), kvs.get('bench:latest'), entriesByPrefix('history:'), kvs.get('conflicts:latest'),
+  const [claims, customers, all, admin, used, bench, history, conflicts, ended] = await Promise.all([
+    listClaims(), listCustomers(), listStates(), isAdmin(), usedToday(), kvs.get('bench:latest'), entriesByPrefix('history:'), kvs.get('conflicts:latest'), entriesByPrefix('ended:'),
   ]);
   const issues = await fetchIssues(all.map((s) => s.issueKey));
   const states = all.filter((s) => issues.has(s.issueKey));
@@ -83,9 +83,10 @@ export async function registerView() {
       const total = exposure((open.length ? open : s.findings.filter((f) => f.verdict !== 'unsure')).map((f) => f.claimId), claims, customers);
       const since = open.map((f) => f.since || s.checkedAt).sort()[0];
       const waitedDays = since ? Math.floor((Date.now() - new Date(since).getTime()) / DAY) : 0;
+      const steps = rollout(s.findings, claims, customers);
       return {
         issueKey: s.issueKey, ...issues.get(s.issueKey), impact: impact(s.findings), shipping: shipping(s.findings), open: open.length, waitedDays, status: statusLabel(s), overdue: waitedDays >= OVERDUE_DAYS,
-        total: hideNames(total), rollout: admin ? rollout(s.findings, claims, customers) : rolloutWithoutNames(rollout(s.findings, claims, customers)), promises: findings.filter((f) => f.verdict !== 'unsure' || f.open || isOpen(f)).map((f) => `${f.claim?.source || ''} ${f.claim?.section || ''}`.trim()),
+        total: hideNames(total), rollout: admin ? steps : rolloutWithoutNames(steps), flag: admin && steps ? JSON.stringify(flagdConfig(steps, s.issueKey), null, 2) : null, promises: findings.filter((f) => f.verdict !== 'unsure' || f.open || isOpen(f)).map((f) => `${f.claim?.source || ''} ${f.claim?.section || ''}`.trim()),
       };
     })
     .filter((s) => s.promises.length)
@@ -95,6 +96,7 @@ export async function registerView() {
   return {
     claims: claims.map((c) => ({ ...c, standing: claimStanding(c.id, live), cost: held.get(c.id) || { items: 0, days: 0 }, signed: exposure([c.id], claims, customers).count })),
     customers: admin ? customers : [],
+    ended: ended.map((e) => ({ id: e.value.id, text: e.value.text, source: `${e.value.source} ${e.value.section || ''}`.trim(), until: e.value.until })).sort((a, b) => b.until.localeCompare(a.until)),
     isAdmin: admin,
     items,
     atRisk: hideNames(exposure(openIds, claims, customers)),

@@ -4,7 +4,7 @@ import {
   Box, Button, DynamicTable, EmptyState, FileCard, Heading, Inline, LineChart, Link, Lozenge, ProgressBar, SectionMessage, Select, Spinner, Stack, Strong, Text, TextArea, User, xcss,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
-import { Objection, cell, head, money, panel, useAct } from './common.jsx';
+import { FlagExport, Objection, cell, head, money, panel, useAct } from './common.jsx';
 
 // The full benchmark run on the Accuracy tab, recorded on the author's site: 4 of 34, 2 of 14 and 1 of 7 findings were not in the labels.
 const R = {
@@ -33,6 +33,7 @@ function Decision({ s, reload }) {
       <Lozenge appearance={appearance}>{label}</Lozenge>
       {(s.rollout?.steps || []).map((x) => <Text key={x.day} size="small">{`${x.day}: ${x.names ? x.names.join(', ') : `${x.count} customers`}`}</Text>)}
       <Objection s={s} reload={reload} />
+      <FlagExport flag={s.flag} />
     </Stack>
   );
 }

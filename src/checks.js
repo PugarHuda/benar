@@ -163,9 +163,14 @@ async function reportCleared(issueKey, cleared, claims, issue, actor) {
   for (const { f, c, name } of lines) {
     await audit({ actor: actor || 'Jira', action: f.decision?.type === 'redesign' ? 'Design changed: finding cleared by an edit' : 'Finding cleared by an edit', issueKey, promise: c?.text, source: name, detail: `Now: "${issue.summary}"`, evidence: `Was: "${f.changeQuote}"` });
   }
-  const owners = [...new Set(lines.map((l) => l.c?.owner).filter(Boolean))];
-  const text = `Benar: an edit removed what conflicted with ${lines.map((l) => `${l.name} ("${l.f.changeQuote}")`).join('; ')}. A new check finds no conflict, so the work item is no longer held for it. If the plan itself did not change, put the words back or reopen the discussion.`;
-  const body = { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: text.slice(0, 3000) }, ...owners.flatMap((id) => [{ type: 'text', text: ' ' }, { type: 'mention', attrs: { id } }])] }] };
+  const owners = lines.map((l) => l.c?.owner);
+  await postComment(issueKey, `Benar: an edit removed what conflicted with ${lines.map((l) => `${l.name} ("${l.f.changeQuote}")`).join('; ')}. A new check finds no conflict, so the work item is no longer held for it. If the plan itself did not change, put the words back or reopen the discussion.`, owners);
+}
+
+// A comment on the work item reaches its assignee and watchers; the people mentioned get it even if they watch nothing.
+async function postComment(issueKey, text, mention = []) {
+  const ids = [...new Set(mention.filter(Boolean))];
+  const body = { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: text.slice(0, 3000) }, ...ids.flatMap((id) => [{ type: 'text', text: ' ' }, { type: 'mention', attrs: { id } }])] }] };
   await jira(route`/rest/api/3/issue/${issueKey}/comment`, { method: 'POST', body: JSON.stringify({ body }) }).catch((e) => console.warn('comment failed', e.message));
 }
 
@@ -374,6 +379,10 @@ export async function toggleObjection(issueKey, customerId, actor) {
   }
   await putState(state);
   await audit({ actor, action: objected ? 'Customer objected to the change' : 'Customer objection settled', issueKey, detail: customer.name });
+  // Customer names stay on the admin-only page; the comment only says that the rollout changed.
+  await postComment(issueKey, objected
+    ? 'Benar: a customer objected to the notice for this change. That customer leaves the rollout until a way forward is agreed; an admin sees who on the Benar page.'
+    : 'Benar: a customer objection to this change was settled, and that customer is back in the rollout.');
   return { objected };
 }
 
@@ -387,6 +396,7 @@ export async function reviewDecisions(now = Date.now()) {
     const due = state.findings.filter((f) => f.decision?.type === 'not_affected'
       && (now - new Date(f.decision.at).getTime() > REVIEW_DAYS * 86400000 || exposure([f.claimId], claims, customers).count > (f.decision.signed ?? Infinity)));
     if (!due.length) continue;
+    const deciders = due.map((f) => f.decision.by);
     for (const f of due) delete f.decision;
     try {
       await saveDecisionState(state);
@@ -395,6 +405,9 @@ export async function reviewDecisions(now = Date.now()) {
       continue;
     }
     for (const f of due) await audit({ actor: 'Benar', action: 'Not affected: due for review', issueKey: state.issueKey, detail: f.claimId, evidence: `"${f.changeQuote}"` });
+    const name = (f) => { const c = claims.find((x) => x.id === f.claimId); return c ? `${c.source} ${c.section || ''}`.trim() : f.claimId; };
+    await postComment(state.issueKey, `Benar: the "not affected" decision on ${due.map(name).join(', ')} is due for review, because ${REVIEW_DAYS} days have passed or more customers signed the promise since. This work item is held until someone decides again.`,
+      [...deciders, ...due.map((f) => claims.find((x) => x.id === f.claimId)?.owner)]);
   }
 }
 

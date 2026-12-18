@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals } from './check.js';
+import { parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig } from './check.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
 import { CONTEXT_CASES } from './bench-context.js';
@@ -282,4 +282,14 @@ test('sealed audit trail: any change to a sealed entry is found', () => {
   assert.equal(verifySeals([log[0], { ...log[1], value: { ...log[1].value, action: 'Reopened' } }, log[2]], [s1, s2]).brokenAt, 'a');
   assert.equal(verifySeals([log[0], log[2]], [s1, s2]).ok, false); // an entry removed
   assert.equal(verifySeals([...log, e(4, 'Checked')], [s1, s2]).unsealed, 1);
+});
+
+test('rollout as a feature flag: unbound now, each group from its date, objectors never', () => {
+  const r = { now: { names: ['Free Co'] }, steps: [{ day: '2027-01-17', names: ['Halden Bank'] }], objected: { names: ['Orbit'] } };
+  const flag = flagdConfig(r, 'KAN-7').flags['benar-kan-7'];
+  assert.equal(flag.defaultVariant, 'off');
+  const [any] = flag.targeting.if;
+  assert.deepEqual(any.or[0], { in: [{ var: 'customer' }, ['Free Co']] });
+  assert.equal(any.or[1].and[0]['>='][1], Date.parse('2027-01-17T00:00:00Z') / 1000);
+  assert.ok(!JSON.stringify(flag).includes('Orbit'));
 });

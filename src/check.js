@@ -350,6 +350,14 @@ export function rollout(findings, claims, customers, now = new Date()) {
     objected: group([...against.values()]),
   };
 }
+// The rollout as a flagd (OpenFeature) flag: on at once for customers not bound, then for each group on its date.
+// Customers that objected, and anyone Benar does not know, stay off. The context needs `customer` (the name as recorded
+// in Benar); $flagd.timestamp is the evaluation time in seconds.
+export function flagdConfig(r, issueKey) {
+  const inList = (names) => ({ in: [{ var: 'customer' }, names] });
+  const rules = [r.now.names.length ? inList(r.now.names) : null, ...r.steps.map((s) => ({ and: [{ '>=': [{ var: '$flagd.timestamp' }, Date.parse(`${s.day}T00:00:00Z`) / 1000] }, inList(s.names)] }))].filter(Boolean);
+  return { flags: { [`benar-${issueKey.toLowerCase()}`]: { state: 'ENABLED', variants: { on: true, off: false }, defaultVariant: 'off', targeting: rules.length ? { if: [{ or: rules }, 'on', 'off'] } : {} } } };
+}
 const countOnly = (g) => ({ count: g.count, arr: g.arr });
 export const rolloutWithoutNames = (r) => r && { now: countOnly(r.now), objected: countOnly(r.objected), steps: r.steps.map(({ names: _n, ids: _i, ...s }) => s) };
 

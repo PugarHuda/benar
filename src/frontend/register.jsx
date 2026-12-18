@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import ForgeReconciler, { Box, Button, Inline, SectionMessage, Select, Spinner, Stack, Tab, TabList, TabPanel, Tabs, Text, xcss } from '@forge/react';
+import ForgeReconciler, { Box, Button, Heading, Inline, Link, Lozenge, SectionMessage, Select, Spinner, Stack, Tab, TabList, TabPanel, Tabs, Text, xcss } from '@forge/react';
 import { invoke } from '@forge/bridge';
 import { Stat, money, useAct } from './common.jsx';
 import { WorkItems, Documents, Questionnaire, Audit, Accuracy } from './tabs.jsx';
@@ -39,6 +39,38 @@ function Sample({ hasData, reload, refresh, projects }) {
 
 const tab = xcss({ paddingTop: 'space.200', width: '100%' });
 
+// One path through Benar for a first visit; the steps Benar can see tick themselves.
+function StartHere({ data }) {
+  const [hidden, setHidden] = useState(false);
+  if (hidden) return null;
+  const held = data.items.find((s) => s.open);
+  const steps = [
+    ['Load promises: the sample below, a contract PDF or a Confluence page (Promises tab).', data.claims.length > 0],
+    [held ? <Text>Open a work item that breaks one, <Link href={`/browse/${held.issueKey}`}>{held.issueKey}</Link>, and see the promise, the customers and the contract value behind it.</Text> : 'Open a work item that breaks one and see the promise, the customers and the contract value behind it.', Boolean(held)],
+    ['Decide: change the design, notify customers, revise the promise, or not affected. Every decision lands in the audit trail.', data.items.some((s) => !s.open && s.promises?.length)],
+    ['Write a work item of your own in that space. Benar checks it within seconds.', null],
+    ['Answer a security questionnaire from the promises on record (Questionnaire tab).', null],
+    ['Put the Benar promise gate on a workflow, and try to move a held work item to Done.', null],
+  ];
+  return (
+    <Box xcss={xcss({ backgroundColor: 'color.background.neutral.subtle', borderColor: 'color.border', borderWidth: 'border.width', borderStyle: 'solid', borderRadius: 'border.radius', padding: 'space.200' })}>
+      <Stack space="space.100">
+        <Inline spread="space-between" alignBlock="center">
+          <Heading size="small">Start here</Heading>
+          <Button appearance="subtle" spacing="compact" onClick={() => setHidden(true)}>Hide</Button>
+        </Inline>
+        {steps.map(([what, done], n) => (
+          <Inline key={n} space="space.100" alignBlock="center">
+            <Text>{`${n + 1}.`}</Text>
+            {typeof what === 'string' ? <Text>{what}</Text> : what}
+            {done ? <Lozenge appearance="success">Done</Lozenge> : null}
+          </Inline>
+        ))}
+      </Stack>
+    </Box>
+  );
+}
+
 function App() {
   const [data, setData] = useState(null);
   const [projects, setProjects] = useState([]);
@@ -60,6 +92,7 @@ function App() {
         <Stat label="Customers affected" value={String(data.atRisk.count)} />
         <Stat label="Contract value at risk" value={money(data.atRisk.arr)} tone={data.atRisk.arr ? 'color.text.danger' : undefined} />
       </Inline>
+      {data.isAdmin ? <StartHere data={data} /> : null}
       {data.isAdmin ? <Sample hasData={data.claims.length > 0} reload={reload} refresh={refresh} projects={projects} /> : null}
       <Tabs id="benar-tabs">
         <TabList>

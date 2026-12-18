@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Box, Button, Heading, Inline, SectionMessage, Select, Stack, Text, xcss } from '@forge/react';
+import { Box, Button, CodeBlock, Heading, Inline, SectionMessage, Select, Stack, Text, xcss } from '@forge/react';
 import { invoke } from '@forge/bridge';
 
 export const money = (n) => `$${Math.round(n).toLocaleString('en-US')}`;
@@ -45,3 +45,16 @@ export function Objection({ s, reload }) {
   );
 }
 
+
+// The rollout as a flagd (OpenFeature) flag to paste into the team's flag setup. Admins only: it names customers.
+export function FlagExport({ flag }) {
+  const [open, setOpen] = useState(false);
+  if (!flag) return null;
+  return (
+    <Stack space="space.050">
+      <Button appearance="subtle" spacing="compact" onClick={() => setOpen(!open)}>{open ? 'Hide feature flag' : 'Rollout as a feature flag'}</Button>
+      {open ? <Text size="small" color="color.text.subtle">flagd (OpenFeature) format. Pass the customer name as recorded in Benar as `customer`; customers that objected stay off.</Text> : null}
+      {open ? <CodeBlock language="json" text={flag} /> : null}
+    </Stack>
+  );
+}

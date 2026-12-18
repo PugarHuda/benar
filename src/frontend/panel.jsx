@@ -36,6 +36,7 @@ function Finding({ f, onDecide, onReopen, busy }) {
         </Inline>
         <Box xcss={quote}><Text>"{f.claim?.text}"</Text></Box>
         <Text><Strong>{f.elsewhere ? 'A comment or subtask says:' : 'This work item says:'}</Strong> "{f.changeQuote}"</Text>
+        {f.elsewhere && f.open ? <Text size="small" color="color.text.subtle">Editing or deleting that comment or subtask does not clear this, so nobody can quietly talk a finding away. If the plan changed, say so in this work item's description, or decide below.</Text> : null}
         {(f.also || []).map((q) => <Text key={q}><Strong>A comment or subtask adds:</Strong> "{q}"</Text>)}
         <Text>{f.why}</Text>
         {f.question ? <Text><Strong>To settle it:</Strong> {f.question}</Text> : null}

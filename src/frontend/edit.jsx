@@ -231,6 +231,13 @@ export function Promises({ data, reload }) {
         }))}
       />
       {data.isAdmin ? <AddPromises reload={reload} /> : <Text size="small" color="color.text.subtle">Only Jira admins can add or change promises.</Text>}
+      {data.ended?.length ? (
+        <Stack space="space.100">
+          <Heading size="small">Ended promises</Heading>
+          <Text size="small" color="color.text.subtle">Kept for the record. They no longer hold work.</Text>
+          {data.ended.map((c) => <Text key={c.id}>{`${c.source}, ended ${c.until}: ${c.text}`}</Text>)}
+        </Stack>
+      ) : null}
     </Stack>
   );
 }
