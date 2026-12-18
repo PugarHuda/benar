@@ -17,7 +17,7 @@ Contract tools tell you what you promised. Benar stops the work item that would 
   - *Notify customers*: creates a linked task with the customer count, notice period and a draft notice (names stay on the admin-only Benar page). Moving that task to Done starts the notice period, and the work item stays blocked until it ends
   - *Revise the promise*: creates a task; the work item stays blocked until the new wording is saved and no longer conflicts
   - *Not affected*: a reason is required
-- **Suggest a safe version.** Benar proposes exact word changes that keep the promises, checks the result like any other work item, and shows both before anyone applies them. Formatting stays as it was.
+- **Suggest a safe version.** Benar proposes exact word changes that keep the promises, checks the result twice against every promise, and shows both before anyone applies them. Formatting stays as it was.
 - **Promise owners.** The owner is added as a watcher when a work item threatens their promise. Only the owner or a Jira admin can mark it as not affected or have it revised.
 - **Visible on every work item.** A *Benar* section in the right-hand column shows the status at a glance: *Breaks a promise*, *At risk*, *Design change due*, *Promise revision due*, *Notice not sent*, *Not before 2027-03-17* or *Clear to ship*.
 - **Workflow gate.** The `Benar promise gate` validator blocks a transition while a work item has an open finding, an unchecked edit, a design change or promise revision that has not happened yet, an unsent customer notice or a running notice period. The error message says which.
@@ -45,7 +45,11 @@ Run on 18 December 2026 with Claude Sonnet 5.5 on Forge LLM. Set 1 (`src/bench.j
 
 The promises in set 2 are copied word for word from the public policies of 37signals ([archived copy](https://github.com/basecamp/policies), CC BY 4.0). The planned changes are invented and say nothing about what 37signals does.
 
-Precision counts single promises: in three risky changes Benar also named promises the labels do not list. The cases were written by the author of Benar, so treat this as a regression test, not an independent audit. Any Jira admin can repeat it from the Accuracy tab.
+Precision counts single promises: in three risky changes Benar also named promises the labels do not list. The cases were written by the author of Benar, so treat this as a regression test, not an independent audit. The Accuracy tab shows this run and lets any Jira admin try 10 random cases live. The full run is available in a development deployment, because it uses most of the hourly AI allowance (below).
+
+### Hourly AI allowance
+
+Forge gives an app that is not a paid Marketplace app $1 of model use per hour, shared by every site that has it installed. A check costs about one cent. When the hour is used up, new work items stay blocked, the panel says when the allowance starts again, and Benar then checks them by itself.
 
 ## Built with
 

@@ -6,6 +6,13 @@ import {
 import { invoke } from '@forge/bridge';
 import { cell, head, money, panel, useAct } from './common.jsx';
 
+// The full benchmark run on the Accuracy tab, recorded on the author's site: 4 of 34 and 2 of 14 findings were not in the labels.
+const R = {
+  at: '2026-12-18T04:21:15Z', model: 'claude-sonnet-5-5', falseAlarms: 'b03 (C03, C09, C05), b22 (C11), q12 (P10, P09)',
+  sample: { benar: { precision: 30 / 34, recall: 1, caught: 30, breaking: 30, held: 0, harmless: 30 }, keywords: { precision: 18 / 82, recall: 0.6, caught: 18, breaking: 30, held: 17, harmless: 30 } },
+  real: { benar: { precision: 12 / 14, recall: 1, caught: 12, breaking: 12, held: 0, harmless: 12 }, keywords: { precision: 7 / 25, recall: 7 / 12, caught: 7, breaking: 12, held: 7, harmless: 12 } },
+};
+
 const IMPACT = { major: 'removed', minor: 'moved', patch: 'success' };
 const percent = (n) => `${Math.round(n * 100)}%`;
 
@@ -186,25 +193,27 @@ export function Accuracy({ data, reload }) {
     return () => clearInterval(t);
   }, [running]);
   const row = (name, s) => ({ key: name, cells: [cell('n', name), cell('p', percent(s.precision)), cell('r', percent(s.recall)), cell('c', `${s.caught} of ${s.breaking}`), cell('h', `${s.held} of ${s.harmless}`)] });
-  const ids = (list) => list.map((m) => `${m.id} (${m.promises.join(', ')})`).join(', ') || 'none';
+  const run = (full) => act(async () => { await invoke('runBenchmark', { full }); await reload(); });
+  const both = (k) => b.benar[k] + b.real.benar[k];
+  const live = b?.benar && b.real ? { of: b.of + b.real.of, failed: b.failed.length + b.real.failed.length, caught: both('caught'), breaking: both('breaking'), held: both('held'), harmless: both('harmless') } : null;
   return (
     <Stack space="space.200">
       <Text>Planned changes with known answers. Half affect a promise; half are harmless, and half of those are in the same area as one. The labels were written before the model first ran.</Text>
       <Text>Set 1: 60 changes against the 18 sample promises. Set 2: 24 invented changes against 12 real promises, copied from the public policies of 37signals (CC BY 4.0).</Text>
       {errorBox}
-      {b?.benar ? (
-        <Stack space="space.150">
-          <DynamicTable head={head('Method', 'Precision', 'Recall', 'Risky changes caught', 'Harmless changes held up')} rows={[row('Set 1: Benar', b.benar), row('Set 1: keyword search', b.keywords), ...(b.real ? [row('Set 2: Benar', b.real.benar), row('Set 2: keyword search', b.real.keywords)] : [])]} />
-          <Text size="small" color="color.text.subtle">{`Run on this site ${new Date(b.at).toLocaleString()} with ${b.model}, ${b.cases + (b.real?.cases || 0)} of ${b.of + (b.real?.of || 0)} cases.${[...b.failed, ...(b.real?.failed || [])].length ? ` No usable model answer for ${[...b.failed, ...(b.real?.failed || [])].map((f) => f.id).join(', ')}; in Jira such a work item stays blocked until it is checked again.` : ''}`}</Text>
-          <Text size="small">{`Missed: ${ids([...b.benar.misses, ...(b.real?.benar.misses || [])])}. False alarms: ${ids([...b.benar.falseAlarms, ...(b.real?.benar.falseAlarms || [])])}.`}</Text>
-        </Stack>
-      ) : null}
+      <DynamicTable head={head('Method', 'Precision', 'Recall', 'Risky changes caught', 'Harmless changes held up')} rows={[row('Set 1: Benar', R.sample.benar), row('Set 1: keyword search', R.sample.keywords), row('Set 2: Benar', R.real.benar), row('Set 2: keyword search', R.real.keywords)]} />
+      <Text size="small" color="color.text.subtle">{`Recorded on ${new Date(R.at).toLocaleDateString()} with ${R.model}, 84 of 84 cases. Missed: none. False alarms: ${R.falseAlarms}.`}</Text>
       {data.isAdmin ? (
-        <Inline space="space.100" alignBlock="center">
-          <Button isDisabled={busy || running} onClick={() => act(async () => { await invoke('runBenchmark'); await reload(); })}>{b?.benar ? 'Run it again' : 'Run it on this site'}</Button>
-          {running ? <Spinner size="small" /> : null}
-          <Text size="small" color="color.text.subtle">{running ? 'Running 84 live checks. This takes a few minutes.' : 'Makes 84 live model calls.'}</Text>
-        </Inline>
+        <Stack space="space.150">
+          <Heading size="small">Try it live</Heading>
+          {live ? <Text>{`${live.of} random cases on this site, ${new Date(b.at).toLocaleString()}: caught ${live.caught} of ${live.breaking} risky changes, held up ${live.held} of ${live.harmless} harmless ones.${live.failed ? ` No usable model answer for ${live.failed}; in Jira such a work item stays blocked until it is checked again.` : ''}`}</Text> : null}
+          <Inline space="space.100" alignBlock="center">
+            <Button isDisabled={busy || running} onClick={() => run(false)}>Try 10 random cases</Button>
+            {data.dev ? <Button appearance="subtle" isDisabled={busy || running} onClick={() => run(true)}>Run all 84 (development only)</Button> : null}
+            {running ? <Spinner size="small" /> : null}
+          </Inline>
+          <Text size="small" color="color.text.subtle">Forge limits how much AI an app can use per hour, shared by every site that has it installed. A full run would use most of that.</Text>
+        </Stack>
       ) : null}
     </Stack>
   );

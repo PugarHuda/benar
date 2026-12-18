@@ -82,9 +82,9 @@ admin('checkOpenWork', async (p) => {
 });
 admin('auditView', () => register.auditView());
 admin('auditCsv', () => register.auditCsv());
-admin('runBenchmark', async () => {
-  await kvs.set('bench:latest', { ...(await kvs.get('bench:latest')), status: 'running', startedAt: new Date().toISOString() });
-  await job({ type: 'benchmark' });
+admin('runBenchmark', async (p) => {
+  await kvs.set('bench:latest', { status: 'running', startedAt: new Date().toISOString() });
+  await job({ type: 'benchmark', full: p.full === true && register.isDev() });
 });
 admin('loadSample', async (p, actor) => {
   const keys = await register.loadSample(p.projectKey, actor);
@@ -141,8 +141,15 @@ export async function onJob({ body }) {
   if (body.type === 'preview') return checks.runPreview(body.id);
   if (body.type === 'notice') return checks.noticeTaskMoved(body.taskKey, body.actor);
   if (body.type === 'cleanup') return checks.dropRemovedPromises();
-  if (body.type === 'benchmark') return register.benchmark();
-  return checks.checkIssue(body.issueKey, { force: body.force });
+  if (body.type === 'benchmark') return register.benchmark(body.full);
+  try {
+    return await checks.checkIssue(body.issueKey, { force: body.force });
+  } catch (e) {
+    if (!e.quota) throw e;
+    // Try again when the hour is over. Forge delays a job by 15 minutes at most, so this can take a few rounds.
+    const wait = 3600 - (Math.floor(Date.now() / 1000) % 3600) + Math.ceil(Math.random() * 90);
+    return queue.push({ body, delayInSeconds: Math.min(900, wait) });
+  }
 }
 
 // ---------- Rovo agent actions and MCP tools ----------

@@ -1,5 +1,5 @@
 // The Benar page: register of promises and customers, imports, exports, questionnaires and sample data.
-import { route } from '@forge/api';
+import { getAppContext, route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { CLAIMS_SCHEMA, ANSWERS_SCHEMA, CONFLICTS_SCHEMA, verifyConflicts, exposure, isOpen, isHeld, isLive, statusLabel, impact, shipping, standing, claimStanding, customersFromCsv, toCsv, adfToText, norm } from './check.js';
 import { SAMPLE_CLAIMS, SAMPLE_CUSTOMERS, SAMPLE_ISSUES } from './sample.js';
@@ -85,6 +85,7 @@ export async function registerView() {
     standing: standing(claims, live),
     history: history.map((h) => h.value).sort((a, b) => a.day.localeCompare(b.day)),
     bench: bench || null,
+    dev: isDev(),
     conflicts: conflicts && { ...conflicts, pairs: conflicts.pairs.filter((x) => [x.a, x.b].every((id) => claims.some((c) => c.id === id))) },
     usedToday: used,
     limit: DAILY_CHECK_LIMIT,
@@ -291,9 +292,13 @@ export async function auditCsv() {
 }
 
 // ---------- benchmark ----------
-export async function benchmark() {
-  const sample = await runBenchmark(CASES, SAMPLE_CLAIMS, score);
-  const real = await runBenchmark(PUBLIC_CASES, PUBLIC_CLAIMS, score);
+// The full set costs most of the hourly model allowance that all sites with Benar share, so it runs in development only.
+// Everyone else tries 10 random cases next to the recorded result.
+export const isDev = () => getAppContext().environmentType === 'DEVELOPMENT';
+const pick = (cases, n) => [true, false].flatMap((hit) => cases.filter((c) => Boolean(c.hit.length) === hit).map((c) => [Math.random(), c]).sort((a, b) => a[0] - b[0]).slice(0, n).map(([, c]) => c));
+export async function benchmark(full) {
+  const sample = await runBenchmark(full ? CASES : pick(CASES, 3), SAMPLE_CLAIMS, score);
+  const real = await runBenchmark(full ? PUBLIC_CASES : pick(PUBLIC_CASES, 2), PUBLIC_CLAIMS, score);
   await kvs.set('bench:latest', { ...sample, real, status: 'done' });
 }
 

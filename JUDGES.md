@@ -20,6 +20,8 @@
 
    Ask it to call `check-planned-change` with *"Move application logs to the us-east-1 bucket"*. For coding agents there is a ready-made skill: [`skills/benar/SKILL.md`](https://github.com/PugarHuda/benar/blob/main/skills/benar/SKILL.md). If a tool answers "User consent required", do step 4 once and try again: Atlassian has confirmed a bug where apps that use both Jira and Confluence need to be used once in Rovo chat first.
 
+If Benar says it has used up its AI allowance for this hour: Forge gives free apps $1 of model use per hour, shared by all sites. It starts again at the full hour, and waiting work items are then checked by themselves. The **Accuracy** tab shows the recorded benchmark and can try 10 random cases live.
+
 To clean up, click **Remove sample promises** on the Benar page.
 
 Benar provides risk information, not legal advice.
