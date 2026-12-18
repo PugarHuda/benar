@@ -259,7 +259,7 @@ export function Accuracy({ data, reload }) {
       <Text>Set 1: 60 changes against the 18 sample promises. Set 2: 24 invented changes against 12 real promises, copied from the public policies of 37signals (CC BY 4.0). Set 3: 12 changes whose plan is spread over comments and subtasks, or written in Indonesian. Set 4: 20 changes written by a separate AI agent that saw only the 18 sample promises, never Benar's code, prompts or other cases.</Text>
       {errorBox}
       <DynamicTable head={head('Method', 'Precision', 'Recall', 'Risky changes caught', 'Harmless changes held up')} rows={[row('Set 1: Benar', R.sample.benar), row('Set 1: keyword search', R.sample.keywords), row('Set 2: Benar', R.real.benar), row('Set 2: keyword search', R.real.keywords), row('Set 3: Benar', R.context.benar), row('Set 3: keyword search', R.context.keywords), row('Set 4: Benar', R.independent.benar), row('Set 4: keyword search', R.independent.keywords)]} />
-      <Text size="small" color="color.text.subtle">{`Recorded on ${new Date(R.at).toLocaleDateString()} with ${R.model}, 116 of 116 cases. Missed: none. False alarms: ${R.falseAlarms}.`}</Text>
+      <Text size="small" color="color.text.subtle">{`Recorded on ${new Date(R.at).toLocaleDateString()} with ${R.model}, 116 of 116 cases. Missed: none. Promises named that the labels do not list: ${R.falseAlarms}. On set 4, two more AI agents judged every finding blind and found three of these real (i03 C08, i13 C15, i17 C01): 74% precision against their review.`}</Text>
       {data.isAdmin ? (
         <Stack space="space.150">
           <Heading size="small">Try it live</Heading>
@@ -269,7 +269,13 @@ export function Accuracy({ data, reload }) {
             {data.dev ? <Button appearance="subtle" isDisabled={busy || running} onClick={() => run(true)}>Run all 116 (development only)</Button> : null}
             {running ? <Spinner size="small" /> : null}
           </Inline>
-          <Text size="small" color="color.text.subtle">Forge limits how much AI an app can use per hour, shared by every site that has it installed. A full run would use most of that.</Text>
+          {data.dev ? (
+            <Inline space="space.100">
+              {['1', '2', '3', '4'].map((n) => <Button key={n} appearance="subtle" isDisabled={busy} onClick={() => act(() => invoke('runBenchmark', { kind: `safe-${n}` }))}>{`Safe versions, set ${n}`}</Button>)}
+              <Button appearance="subtle" isDisabled={busy} onClick={() => act(() => invoke('runBenchmark', { kind: 'questions' }))}>Questionnaire set</Button>
+            </Inline>
+          ) : null}
+          <Text size="small" color="color.text.subtle">Forge limits how much AI an app can use per hour, shared by every site that has it installed. A full run would use most of that, so the random cases run once an hour per site.</Text>
         </Stack>
       ) : null}
     </Stack>

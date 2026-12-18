@@ -96,6 +96,12 @@ admin('auditView', () => register.auditView());
 admin('auditCsv', () => register.auditCsv());
 admin('verifyAudit', () => register.verifyAudit());
 admin('runBenchmark', async (p) => {
+  // Safe-version and questionnaire sets: development only, results in the logs and bench:safe:* / bench:questions.
+  if (p.kind && register.isDev()) return job({ type: 'benchmark', kind: p.kind });
+  const last = await kvs.get('bench:latest');
+  const next = Date.parse(last?.startedAt || last?.at || 0) + 3600e3;
+  // ponytail: per site only. The hourly AI allowance is shared by every site, so this stops one site draining it, not many.
+  if (!register.isDev() && Date.now() < next) throw new Error(`The random cases run once an hour per site, because every site with Benar shares one hourly AI allowance. Try again after ${new Date(next).toUTCString().slice(17, 22)} UTC.`);
   await kvs.set('bench:latest', { status: 'running', startedAt: new Date().toISOString() });
   await job({ type: 'benchmark', full: p.full === true && register.isDev() });
 });
@@ -177,7 +183,7 @@ export async function onJob({ body }) {
   if (body.type === 'notice') return checks.noticeTaskMoved(body.taskKey, body.actor);
   if (body.type === 'cleanup') return checks.dropRemovedPromises();
   if (body.type === 'questionnaire') return register.answerWorkItem(body.issueKey);
-  if (body.type === 'benchmark') return register.benchmark(body.full);
+  if (body.type === 'benchmark') return register.benchmark(body.full, body.kind);
   try {
     return await checks.checkIssue(body.issueKey, { force: body.force, actor: body.actor });
   } catch (e) {

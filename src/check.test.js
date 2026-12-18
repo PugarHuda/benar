@@ -5,6 +5,7 @@ import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
 import { CONTEXT_CASES } from './bench-context.js';
 import { INDEPENDENT_CASES } from './bench-independent.js';
+import { QUESTION_CASES } from './bench-questions.js';
 import { SAMPLE_CLAIMS } from './sample.js';
 
 const claims = [
@@ -80,6 +81,8 @@ test('benchmark: labels point at real promises, scoring counts hits, misses and 
     assert.equal(new Set(cases.map((c) => c.id)).size, cases.length);
   }
   assert.equal(CASES.filter((c) => c.hit.length).length, 30);
+  const sample = new Set(SAMPLE_CLAIMS.map((c) => c.id));
+  for (const q of QUESTION_CASES) for (const id of q.cite) assert.ok(sample.has(id), `${q.id} ${id}`);
   const cases = [{ id: 'a', hit: ['C01'], ok: ['C02'] }, { id: 'b', hit: [], ok: [] }, { id: 'c', hit: ['C03'], ok: [] }];
   const s = score({ a: ['C01', 'C02'], b: ['C05'], c: [] }, cases);
   assert.deepEqual([s.tp, s.fp, s.fn, s.caught, s.held], [1, 1, 1, 1, 1]);
