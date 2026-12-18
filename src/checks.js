@@ -58,8 +58,8 @@ function carryOver(findings, prev, hash, claims, text) {
     const old = before.get(f.claimId);
     const d = old?.decision;
     // Words from a comment must be exactly the ones decided on; part of them could be a new comment saying something else.
-    const seen = (q) => norm(text).includes(norm(q)) || [old?.changeQuote, old?.also].some((t) => norm(t) === norm(q));
-    const sameEvidence = f.ruleOnly || !f.quotesVerified || [f.changeQuote, f.also].every((q) => !q || seen(q));
+    const seen = (q) => norm(text).includes(norm(q)) || [old?.changeQuote, ...(old?.also || [])].some((t) => norm(t) === norm(q));
+    const sameEvidence = f.ruleOnly || !f.quotesVerified || [f.changeQuote, ...(f.also || [])].every(seen);
     return { ...f, since: old?.since || new Date().toISOString(), ...(d && d.hash === hash && d.claimText === wording.get(f.claimId) && sameEvidence ? { decision: d } : {}) };
   });
 }
@@ -79,12 +79,13 @@ export async function checkIssue(issueKey, { force = false } = {}) {
   const prev = await getState(issueKey);
   const hash = textHash(issue.text);
   const version = await claimsVersion();
-  const same = Boolean(prev) && (prev.hash === hash || prev.waiting === hash);
+  const checked = prev?.hash === hash;
+  const same = checked || prev?.waiting === hash; // waiting: this text was seen, but the daily limit kept it from being checked
   // ponytail: a comment posted in the seconds between an edit and its check is missed; the next comment or edit picks it up
   const textAt = same ? prev.textAt || prev.checkedAt : prev ? new Date().toISOString() : issue.created;
   const comments = await readComments(issueKey, textAt);
   const commentsHash = textHash(comments);
-  if (!force && same && prev.claimsVersion === version && (prev.commentsHash || textHash('')) === commentsHash) {
+  if (!force && checked && prev.claimsVersion === version && (prev.commentsHash || textHash('')) === commentsHash) {
     await setIssueProperty(prev);
     return prev;
   }
@@ -93,13 +94,13 @@ export async function checkIssue(issueKey, { force = false } = {}) {
   if (!claims.length) {
     state.note = 'No promises yet. Add them on the Benar page.';
   } else if (!(await useCheckBudget())) {
-    if (same && prev.claimsVersion === version) return prev; // only a comment is new; the checked text still stands
+    if (checked && prev.claimsVersion === version) return prev; // only a comment is new; the checked text still stands
     state = { ...(same ? prev : state), hash: null, waiting: hash, note: `Daily check limit (${DAILY_CHECK_LIMIT}) reached; checks resume tomorrow. The workflow gate stays closed until this work item is checked.` };
     await putState(state);
     return state; // issue property keeps pending: true
   } else {
     // The last check of this same text against these same promises still counts; a comment can only add to it.
-    const known = comments && same && prev.claimsVersion === version ? { findings: prev.findings.map(({ decision: _d, since: _s, ...f }) => f) } : null;
+    const known = comments && checked && prev.claimsVersion === version ? { findings: prev.findings.map(({ decision: _d, since: _s, ...f }) => f) } : null;
     if (comments && !known) await useCheckBudget(); // judged twice
     const { findings, usage } = await judgePlan(issue.text, comments, claims, known);
     state.findings = same ? strongest(findings, raisedInComments(prev.findings, issue.text, claims), issue.text) : findings;

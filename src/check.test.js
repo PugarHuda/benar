@@ -186,7 +186,9 @@ test('a second look can add or raise a finding, never drop or soften one', () =>
   assert.deepEqual(strongest([f('C1', 'breaks'), f('C2', 'at_risk')], []).map((x) => x.verdict), ['breaks', 'at_risk']);
   assert.deepEqual(strongest([f('C1', 'breaks', { a: 1 })], [f('C1', 'at_risk'), f('C3', 'at_risk')], ''), [f('C1', 'breaks', { a: 1 }), f('C3', 'at_risk')]);
   const said = (q) => strongest([f('C1', 'breaks')], [f('C1', 'at_risk', { changeQuote: q, quotesVerified: true })], 'logs to us-east-1')[0].also;
-  assert.deepEqual([said('customer dumps too'), said('us-east-1')], ['customer dumps too', undefined]);
+  assert.deepEqual([said('customer dumps too'), said('us-east-1')], [['customer dumps too'], undefined]);
+  const two = strongest(strongest([f('C1', 'at_risk')], [f('C1', 'at_risk', { changeQuote: 'first', quotesVerified: true })], ''), [f('C1', 'breaks', { changeQuote: 'second', quotesVerified: true })], '')[0];
+  assert.deepEqual([two.changeQuote, two.also], ['second', ['first']]); // neither comment hides the other
   assert.equal(strongest([f('C1', 'at_risk')], [f('C1', 'breaks')])[0].verdict, 'breaks');
   assert.equal(strongest([f('C1', 'unsure', { needsReview: true })], [f('C1', 'at_risk')])[0].needsReview, true);
 });
@@ -195,7 +197,7 @@ test('what a comment brought up stands, unless the promise no longer says it', (
   const f = { claimId: 'C1', verdict: 'breaks', changeQuote: 'run it in Virginia', claimQuote: 'in the EU', quotesVerified: true, decision: {}, since: 'x' };
   const again = (x, promise) => raisedInComments([{ ...f, ...x }], 'Speed up exports', [{ id: 'C1', text: promise }]).map((r) => r.changeQuote);
   assert.deepEqual(again({}, 'Data stays in the EU.'), ['run it in Virginia']);
-  assert.deepEqual(again({ changeQuote: 'Speed up exports', also: 'run it in Virginia' }, 'Data stays in the EU.'), ['run it in Virginia']);
+  assert.deepEqual(again({ changeQuote: 'Speed up exports', also: ['run it in Virginia'] }, 'Data stays in the EU.'), ['run it in Virginia']);
   assert.deepEqual(again({ changeQuote: 'Speed up exports' }, 'Data stays in the EU.'), []);
   assert.deepEqual(again({}, 'Data may go anywhere.'), []);
 });

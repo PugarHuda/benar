@@ -159,22 +159,28 @@ export function applyEdits(summary, description, edits) {
 // Findings about the text on its own, and about the text with its comments: one per promise, the more serious one.
 // Words from a comment are kept as `also` when the text's own finding wins, so a new problem is never hidden behind it.
 const weight = (f) => (f.needsReview ? 2.5 : RANK[f.verdict]);
-const saidInComment = (f, quote, text) => Boolean(quote) && f.quotesVerified && !f.ruleOnly && !norm(text).includes(norm(quote));
+const saidInComment = (f, text) => Boolean(f.changeQuote) && f.quotesVerified && !f.ruleOnly && !norm(text).includes(norm(f.changeQuote));
 export function strongest(first, second, text) {
   const best = new Map(first.map((f) => [f.claimId, f]));
   for (const f of second) {
     const was = best.get(f.claimId);
-    if (!was || weight(f) > weight(was)) best.set(f.claimId, f);
-    else if (saidInComment(f, f.changeQuote, text) && norm(f.changeQuote) !== norm(was.changeQuote)) best.set(f.claimId, { ...was, also: f.changeQuote });
+    if (!was) { best.set(f.claimId, f); continue; }
+    const [top, low] = weight(f) > weight(was) ? [f, was] : [was, f];
+    const also = [...(top.also || []), ...(saidInComment(low, text) ? [low.changeQuote] : []), ...(low.also || [])]
+      .filter((q, n, all) => norm(q) !== norm(top.changeQuote) && all.findIndex((x) => norm(x) === norm(q)) === n);
+    best.set(f.claimId, also.length ? { ...top, also } : top);
   }
   return [...best.values()].sort((a, b) => weight(b) - weight(a));
 }
 
 // What comments brought up about this same text in the last check. It stands until the text is edited or someone decides,
 // even if the promises were saved again, a later comment takes it back, or the comment is deleted.
-export const raisedInComments = (findings, text, claims) => findings.flatMap(({ decision: _d, since: _s, also, ...f }) => [f.changeQuote, also]
-  .filter((q) => saidInComment(f, q, text) && norm(claims.find((c) => c.id === f.claimId)?.text).includes(norm(f.claimQuote)))
-  .map((changeQuote) => ({ ...f, changeQuote })));
+export const raisedInComments = (findings, text, claims) => findings.flatMap(({ decision: _d, since: _s, also, ...f }) => {
+  const promise = claims.find((c) => c.id === f.claimId)?.text;
+  if (!promise || (f.quotesVerified && !norm(promise).includes(norm(f.claimQuote)))) return []; // reworded: judged afresh
+  const others = (also || []).map((changeQuote) => ({ ...f, changeQuote, quotesVerified: true, ruleOnly: false, needsReview: false, verdict: f.verdict === 'unsure' ? 'at_risk' : f.verdict }));
+  return [...(saidInComment(f, text) ? [f] : []), ...others];
+});
 
 // ---------- exposure: money and deadlines come from data, never from the model ----------
 // A customer can have its own terms for one promise: { C02: { noticeDays: 60 } } or { C13: { exempt: true } }.
