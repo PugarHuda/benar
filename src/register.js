@@ -120,7 +120,7 @@ export async function snapshot() {
 export async function openDecisions() {
   const view = await registerView();
   return view.items.filter((s) => s.open).sort((a, b) => b.waitedDays - a.waitedDays).slice(0, 30).map((s) => ({
-    work_item: s.issueKey, summary: s.summary, status: s.status, impact: s.impact, open_findings: s.open, promises: s.promises, waiting_days: s.waitedDays, overdue: s.overdue,
+    work_item: s.issueKey, summary: s.summary, status: s.status[0], impact: s.impact, open_findings: s.open, promises: s.promises, waiting_days: s.waitedDays, overdue: s.overdue,
     already_done: s.done, customers: s.total.count, contract_value: s.total.arr, notice_days: s.total.noticeDays,
   }));
 }

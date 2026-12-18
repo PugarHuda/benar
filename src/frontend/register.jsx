@@ -5,13 +5,20 @@ import { Stat, money, useAct } from './common.jsx';
 import { WorkItems, Documents, Questionnaire, Audit, Accuracy } from './tabs.jsx';
 import { Promises, Customers } from './edit.jsx';
 
-function Sample({ hasData, reload, projects }) {
+function Sample({ hasData, reload, refresh, projects }) {
   const [project, setProject] = useState(null);
   const [message, setMessage] = useState(null);
+  const [looks, setLooks] = useState(0); // the checks run in the background: look again every 5 seconds for a minute
+  useEffect(() => {
+    if (!looks) return undefined;
+    const t = setTimeout(() => { refresh(); setLooks(looks - 1); }, 5000);
+    return () => clearTimeout(t);
+  }, [looks]);
   const { busy, act, errorBox } = useAct();
   const load = () => act(async () => {
     const r = await invoke('loadSample', { projectKey: project?.value });
-    setMessage(r.created.length ? `Created ${r.created.join(', ')}. Benar checks them in the background; reload this page in a minute.` : 'Sample promises and customers loaded.');
+    setMessage(r.created.length ? `Created ${r.created.join(', ')}. Benar is checking them now. Findings appear under Work items within a minute.` : 'Sample promises and customers loaded.');
+    if (r.created.length) setLooks(12);
     await reload();
   });
   return (
@@ -36,6 +43,7 @@ function App() {
   const [data, setData] = useState(null);
   const [projects, setProjects] = useState([]);
   const [error, setError] = useState(null);
+  const refresh = () => invoke('registerView').then(setData).catch(() => {}); // the page already shows something: keep it
   const reload = () => invoke('registerView').then(setData).catch((e) => setError(e.message));
   useEffect(() => {
     reload();
@@ -52,7 +60,7 @@ function App() {
         <Stat label="Customers affected" value={String(data.atRisk.count)} />
         <Stat label="Contract value at risk" value={money(data.atRisk.arr)} tone={data.atRisk.arr ? 'color.text.danger' : undefined} />
       </Inline>
-      {data.isAdmin ? <Sample hasData={data.claims.length > 0} reload={reload} projects={projects} /> : null}
+      {data.isAdmin ? <Sample hasData={data.claims.length > 0} reload={reload} refresh={refresh} projects={projects} /> : null}
       <Tabs id="benar-tabs">
         <TabList>
           <Tab>Work items</Tab>
