@@ -475,12 +475,16 @@ export async function benchmark(full, kind) {
     console.log('bench questions', JSON.stringify(r));
     return kvs.set('bench:questions', r);
   }
-  const safe = /^safe-([1-4])$/.exec(kind || '');
+  // Set 1 has 30 risky changes, more than one hour's allowance: it runs in halves, "1a" and "1b".
+  const safe = /^safe-([1-4])([ab]?)$/.exec(kind || '');
   if (safe) {
     const [cases, claims] = SAFE_SETS[safe[1]];
-    const r = await benchSafeVersions(cases.filter((c) => c.hit.length), claims);
-    console.log('bench safe', safe[1], JSON.stringify({ ...r, rows: r.rows.map(({ text: _t, ...x }) => x) }));
-    return kvs.set(`bench:safe:${safe[1]}`, r);
+    const risky = cases.filter((c) => c.hit.length);
+    const half = Math.ceil(risky.length / 2);
+    const part = safe[2] === 'a' ? risky.slice(0, half) : safe[2] === 'b' ? risky.slice(half) : risky;
+    const r = await benchSafeVersions(part, claims);
+    console.log('bench safe', safe[1] + safe[2], JSON.stringify({ ...r, rows: r.rows.map(({ text: _t, ...x }) => x) }));
+    return kvs.set(`bench:safe:${safe[1]}${safe[2]}`, r);
   }
   const sample = await runBenchmark(full ? CASES : pick(CASES, 2), SAMPLE_CLAIMS, score);
   const real = await runBenchmark(full ? PUBLIC_CASES : pick(PUBLIC_CASES, 2), PUBLIC_CLAIMS, score);
