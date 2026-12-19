@@ -106,11 +106,14 @@ function Rollout({ r }) {
 function SafeVersion({ busy, act, onApplied }) {
   const [result, setResult] = useState(null);
   const [asking, setAsking] = useState(false);
-  const ask = () => act(async () => { setAsking(true); try { setResult(await invoke('suggest')); } finally { setAsking(false); } });
+  const ask = (live) => act(async () => { setAsking(true); try { setResult(await invoke('suggest', { live })); } finally { setAsking(false); } });
+  const recorded = result?.stored
+    ? <Inline space="space.100" alignBlock="center"><Text size="small" color="color.text.subtle">Benar's recorded safe version for this exact sample text.</Text><Button appearance="subtle" onClick={() => ask(true)} isDisabled={busy}>Ask the model</Button></Inline>
+    : null;
   const apply = () => act(async () => { await invoke('applySuggestion'); setResult(null); onApplied(); });
   if (asking) return <Inline space="space.100" alignBlock="center"><Spinner size="small" /><Text>Writing a safe version and checking it against every promise…</Text></Inline>;
-  if (!result) return <Inline><Button onClick={ask} isDisabled={busy}>Suggest a safe version</Button></Inline>;
-  if (!result.edits.length) return <SectionMessage appearance="information" title="No safe version found"><Text>{result.givesUp ? `A version that keeps the promises would give up the goal itself: ${result.givesUp}` : 'The goal of this work item is what conflicts with the promise.'} Notify customers or revise the promise instead.</Text></SectionMessage>;
+  if (!result) return <Inline><Button onClick={() => ask(false)} isDisabled={busy}>Suggest a safe version</Button></Inline>;
+  if (!result.edits.length) return <SectionMessage appearance="information" title="No safe version found"><Text>{result.givesUp ? `A version that keeps the promises would give up the goal itself: ${result.givesUp}` : 'The goal of this work item is what conflicts with the promise.'} Notify customers or revise the promise instead.</Text>{recorded}</SectionMessage>;
   return (
     <Box xcss={card}>
       <Stack space="space.100">
@@ -136,6 +139,7 @@ function SafeVersion({ busy, act, onApplied }) {
           <Button appearance={result.remaining.length || result.unsupported?.length ? 'default' : 'primary'} onClick={apply} isDisabled={busy}>Apply to the work item</Button>
           <Button appearance="subtle" onClick={() => setResult(null)} isDisabled={busy}>Dismiss</Button>
         </Inline>
+        {recorded}
       </Stack>
     </Box>
   );

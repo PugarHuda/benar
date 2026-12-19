@@ -310,3 +310,17 @@ test('a safe version may not state as done what nobody said', () => {
 test('a condition is not a claim that something was done', () => {
   assert.deepEqual(statedAsDone('Send voice notes to Deepgram.', 'Send voice notes to Deepgram once customers have been notified of it.', []), []);
 });
+
+test('the recorded safe versions belong to the sample text', async () => {
+  const { createHash } = await import('node:crypto');
+  const { SAMPLE_ISSUES } = await import('./sample.js');
+  const { SAMPLE_CHECKS } = await import('./sample-checks.js');
+  const { SAMPLE_SUGGESTIONS } = await import('./sample-suggestions.js');
+  const texts = new Map(SAMPLE_ISSUES.map((s) => { const t = `${s.summary}\n\n${s.description}`; return [createHash('sha256').update(t).digest('hex').slice(0, 16), t]; }));
+  for (const [hash, s] of Object.entries(SAMPLE_SUGGESTIONS)) {
+    assert.ok(texts.has(hash) && SAMPLE_CHECKS[hash]?.length, `${hash} is not a held sample`);
+    for (const e of s.edits) assert.ok(texts.get(hash).includes(e.find), `"${e.find}" is not in the sample`);
+  }
+  // every held sample has one, so a judge's first suggestion needs no AI allowance
+  for (const [hash, found] of Object.entries(SAMPLE_CHECKS)) if (found.length) assert.ok(SAMPLE_SUGGESTIONS[hash], `no recorded safe version for ${hash}`);
+});

@@ -31,9 +31,9 @@ resolver.define('reopen', async ({ payload, context }) => {
   return checks.reopen(issueKeyOf(context), payload.claimId, context.accountId);
 });
 // A safe version of the work item: proposed and checked first, written only when the person applies it.
-resolver.define('suggest', async ({ context }) => {
+resolver.define('suggest', async ({ payload, context }) => {
   await requireIssue(issueKeyOf(context), 'EDIT_ISSUES');
-  return checks.suggest(issueKeyOf(context));
+  return checks.suggest(issueKeyOf(context), { live: Boolean(payload?.live) });
 });
 resolver.define('applySuggestion', async ({ context }) => {
   await requireIssue(issueKeyOf(context), 'EDIT_ISSUES');
