@@ -1,7 +1,7 @@
 // The Benar page: register of promises and customers, imports, exports, questionnaires and sample data.
 import { getAppContext, route } from '@forge/api';
 import { kvs } from '@forge/kvs';
-import { CLAIMS_SCHEMA, ANSWERS_SCHEMA, CONFLICTS_SCHEMA, verifyConflicts, rollout, rolloutWithoutNames, exposure, isOpen, isHeld, isLive, statusLabel, impact, shipping, standing, claimStanding, customersFromCsv, toCsv, adfToText, norm, sealHash, verifySeals, flagdConfig, regoPolicy, agentsFile, waived, promiseRecord, promiseCost } from './check.js';
+import { CLAIMS_SCHEMA, ANSWERS_SCHEMA, CONFLICTS_SCHEMA, verifyConflicts, rollout, rolloutWithoutNames, exposure, isOpen, isHeld, isLive, statusLabel, impact, shipping, standing, claimStanding, customersFromCsv, toCsv, adfToText, norm, sealHash, verifySeals, flagdConfig, regoPolicy, agentsFile, waived, promiseRecord, promiseCost, renewalRows, RENEWAL_HEAD } from './check.js';
 import { SAMPLE_CLAIMS, SAMPLE_CUSTOMERS, SAMPLE_ISSUES } from './sample.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
@@ -509,6 +509,19 @@ export async function verifyAudit() {
 export async function auditView() {
   const [entries, seals] = await Promise.all([listAudit(), listSeals()]);
   return { total: entries.length, entries: entries.slice(0, 200), seal: seals[seals.length - 1] || null };
+}
+
+// One customer's promises for a renewal call, as CSV.
+export async function customerCsv(customerId) {
+  const [claims, customers, all] = await Promise.all([listClaims(), listCustomers(), listStates()]);
+  const issues = await fetchIssues(all.map((s) => s.issueKey));
+  const states = all.filter((s) => issues.has(s.issueKey));
+  const cu = customers.find((c) => c.id === customerId);
+  if (!cu) throw new Error('That customer is no longer on record.');
+  const live = states.filter((s) => isLive(s, issues.get(s.issueKey)));
+  const rows = renewalRows(cu, claims, live, states);
+  rows.unshift(['', `${cu.name}: ${rows.length} promises signed, annual contract value ${cu.arr || 0}, notice ${cu.noticeDays || 0} days`, '', '', '', '', new Date().toISOString().slice(0, 10)]);
+  return toCsv(RENEWAL_HEAD, rows);
 }
 
 // With a promise id: the evidence for that one promise, every entry about it or about work that touched it.

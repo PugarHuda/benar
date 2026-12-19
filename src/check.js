@@ -601,6 +601,20 @@ export function promiseCost(cost, record, signers) {
   return `Cost so far: it ${parts.join(' and ')}.${worth}`;
 }
 
+// For a renewal call with one customer: each promise they signed, how it stands, the work that touches it and what was decided.
+// live: states of open or still-held work; states: all of them, finished work included.
+export function renewalRows(customer, claims, live, states) {
+  const signed = claims.filter((c) => (customer.documents || []).includes(c.source) && !customer.terms?.[c.id]?.exempt);
+  const keysWhere = (list, claimId, test) => list.filter((s) => s.findings.some((f) => f.claimId === claimId && test(f))).map((s) => s.issueKey).join(' ');
+  return signed.map((c) => {
+    const r = promiseRecord(c.id, states);
+    return [`${c.source} ${c.section || ''}`.trim(), c.text, customer.terms?.[c.id]?.noticeDays ?? customer.noticeDays ?? 0, claimStanding(c.id, live),
+      keysWhere(live, c.id, isOpen), keysWhere(live, c.id, (f) => !isOpen(f) && ['notify', 'revise'].includes(f.decision?.type)),
+      `${r.touched} touched: ${r.waived} not affected, ${r.redesigned} redesigned, ${r.notified} notified, ${r.revised} revised`];
+  });
+}
+export const RENEWAL_HEAD = ['Source', 'Promise', 'Notice (days)', 'Standing now', 'Open work that would break it', 'Changes they are being told about', 'Work so far'];
+
 export function standing(claims, states) {
   const docs = new Map();
   for (const c of claims) {

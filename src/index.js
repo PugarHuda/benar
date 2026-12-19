@@ -118,6 +118,7 @@ admin('runDigest', async (p) => {
 });
 admin('auditView', () => register.auditView());
 admin('auditCsv', (p) => register.auditCsv(p?.claimId));
+admin('customerCsv', (p) => register.customerCsv(p?.customerId));
 admin('verifyAudit', () => register.verifyAudit());
 admin('setGateMode', (p, actor) => checks.setGateMode(p?.mode, actor));
 admin('runBenchmark', async (p) => {

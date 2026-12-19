@@ -342,19 +342,27 @@ export function Customers({ data, reload }) {
   const [csv, setCsv] = useState('');
   const [round, setRound] = useState(0);
   const [result, setResult] = useState(null);
+  const [brief, setBrief] = useState(null);
   const { busy, act, errorBox } = useAct();
   if (!data.isAdmin) return <Text>Only Jira admins can see which customers signed what.</Text>;
   const run = (text) => act(async () => { const r = await invoke('importCustomers', { csv: text }); setResult(r); if (r.saved) { setCsv(''); setRound((n) => n + 1); await reload(); } });
   const remove = (c) => <Button appearance="subtle" spacing="compact" isDisabled={busy} onClick={() => act(async () => { await invoke('deleteCustomer', { id: c.id }); await reload(); })}>Remove</Button>;
+  const forRenewal = (c) => <Button spacing="compact" isDisabled={busy} onClick={() => act(async () => setBrief({ c, csv: await invoke('customerCsv', { customerId: c.id }) }))}>For renewal</Button>;
   return (
     <Stack space="space.300">
       {errorBox}
+      {brief ? (
+        <Stack space="space.050">
+          <FileCard fileName={`benar-${brief.c.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${new Date().toISOString().slice(0, 10)}.csv`} fileType="text/csv" onDownload={() => new Blob([`\uFEFF${brief.csv}`], { type: 'text/csv' })} />
+          <Text size="small" color="color.text.subtle">{`For a renewal call with ${brief.c.name}: each promise they signed, how it stands, the open work that would break it, the changes they are being told about, and what was decided so far.`}</Text>
+        </Stack>
+      ) : null}
       <DynamicTable
         rowsPerPage={20}
         head={head('Customer', 'Annual value', 'Signed', 'Notice', 'Own terms', 'Open work at risk', 'Changes coming', '')}
         rows={data.customers.map((c) => ({
           key: c.id,
-          cells: [cell('n', c.name), cell('a', money(c.arr)), cell('d', (c.documents || []).join(', ')), cell('p', `${c.noticeDays} days`), cell('t', terms(c.terms, data.claims)), cell('r', keys(c.atRisk)), cell('c', keys(c.changing)), cell('x', remove(c))],
+          cells: [cell('n', c.name), cell('a', money(c.arr)), cell('d', (c.documents || []).join(', ')), cell('p', `${c.noticeDays} days`), cell('t', terms(c.terms, data.claims)), cell('r', keys(c.atRisk)), cell('c', keys(c.changing)), cell('x', <Inline space="space.050">{forRenewal(c)}{remove(c)}</Inline>)],
         }))}
       />
       {data.customers.length && data.claims.length ? <OwnTerms data={data} reload={reload} /> : null}

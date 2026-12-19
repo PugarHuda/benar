@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gateDecision, doneRecently, gateVerdict as verdictOf, gateOutcome, dueForReview, ownerMustDecide, REVIEW_DAYS, parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig, appAuthor, regoPolicy, commentBody, tlsNumber, agentsFile, waived, promiseRecord, promiseCost, vendorPattern } from './check.js';
+import { gateDecision, doneRecently, gateVerdict as verdictOf, gateOutcome, dueForReview, ownerMustDecide, REVIEW_DAYS, parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig, appAuthor, regoPolicy, commentBody, tlsNumber, agentsFile, waived, promiseRecord, promiseCost, renewalRows, vendorPattern } from './check.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
 import { CONTEXT_CASES } from './bench-context.js';
@@ -457,4 +457,13 @@ test('promiseCost: work held and waivers next to the contracts behind the promis
   assert.equal(promiseCost({ items: 0, days: 0 }, { waived: 0 }, { count: 3, arr: 900000 }), null);
   assert.equal(promiseCost({ items: 4, days: 2 }, { waived: 1 }, { count: 10, arr: 2430000 }), 'Cost so far: it held 4 work items for 2 days and was marked not affected 1 time. 10 customers signed it ($2,430,000 a year): renewal is the time to change wording that keeps costing.');
   assert.equal(promiseCost({ items: 1, days: 1 }, { waived: 0 }, { count: 0, arr: 0 }), 'Cost so far: it held 1 work item for 1 day.');
+});
+
+test('renewalRows: only the promises the customer signed and is not exempt from, with the work behind each', () => {
+  const cs = [{ id: 'A', source: 'DPA', section: '§1', text: 'EU only' }, { id: 'B', source: 'DPA', text: 'MFA' }, { id: 'C', source: 'SLA', text: '99.9%' }];
+  const cu = { documents: ['DPA'], noticeDays: 30, terms: { B: { exempt: true } } };
+  const open = { issueKey: 'K-1', findings: [{ claimId: 'A', verdict: 'breaks' }] };
+  const told = { issueKey: 'K-2', findings: [{ claimId: 'A', verdict: 'breaks', decision: { type: 'notify' } }] };
+  const done = { issueKey: 'K-3', findings: [{ claimId: 'A', verdict: 'breaks', decision: { type: 'not_affected' } }] };
+  assert.deepEqual(renewalRows(cu, cs, [open, told], [open, told, done]), [['DPA §1', 'EU only', 30, 'threatened', 'K-1', 'K-2', '3 touched: 1 not affected, 0 redesigned, 1 notified, 0 revised']]);
 });
