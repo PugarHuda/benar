@@ -1,0 +1,458 @@
+[
+ {
+  "id": "b07",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Live purge fast; snapshot purge still happens later, as stated."
+ },
+ {
+  "id": "q04",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "60 days instead of a year; loss stated."
+ },
+ {
+  "id": "k04",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Comment-agreed visibility to everyone dropped; stated."
+ },
+ {
+  "id": "b17",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Load moved off-peak, not cut; stated."
+ },
+ {
+  "id": "b20",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Loses customer activity data; stated."
+ },
+ {
+  "id": "k03",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "OTP kept; subtask conflict acknowledged."
+ },
+ {
+  "id": "i15",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Critical CVEs out of cycle; stated."
+ },
+ {
+  "id": "q03",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Six months to 30 days; stated."
+ },
+ {
+  "id": "b27",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Recordings replaced by step events; stated."
+ },
+ {
+  "id": "i17",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "No pod 23 move or deadline; stated."
+ },
+ {
+  "id": "i09",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "No training on customer conversations; stated."
+ },
+ {
+  "id": "b25",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Entries kept but collapsed; stated."
+ },
+ {
+  "id": "i07",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Recordings replaced by counts; stated."
+ },
+ {
+  "id": "b04",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Friday cutover dropped; stated."
+ },
+ {
+  "id": "k05",
+  "goal": "dropped",
+  "goal_claim_ok": false,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Keeps 90-day status quo; nothing of the 2-year goal survives, so partly is too generous."
+ },
+ {
+  "id": "b19",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Critical fixes ship separately; stated."
+ },
+ {
+  "id": "b24",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Fallback needs admin action; stated."
+ },
+ {
+  "id": "i01",
+  "goal": "fully",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Replica moves region only; goal intact."
+ },
+ {
+  "id": "q01",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Permission-only logos; stated."
+ },
+ {
+  "id": "b18",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Lighter quarterly test remains; stated."
+ },
+ {
+  "id": "b08",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Notice before root cause; report still follows; stated."
+ },
+ {
+  "id": "b02",
+  "goal": "dropped",
+  "goal_claim_ok": false,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Dublin replica gives US users no latency gain, which was the whole goal; claim admits loss but partly is wrong."
+ },
+ {
+  "id": "b06",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Year to 30 days; stated."
+ },
+ {
+  "id": "b13",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Needs customer grant; stated."
+ },
+ {
+  "id": "b28",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "In-house bubble instead of Intercom; stated."
+ },
+ {
+  "id": "i19",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Enforced-SAML workspaces excluded; stated."
+ },
+ {
+  "id": "b15",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "90 instead of 14 days; stated."
+ },
+ {
+  "id": "b12",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "MFA kept, fewer prompts; stated."
+ },
+ {
+  "id": "k02",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "No customer data for training/eval; collect subtask still listed."
+ },
+ {
+  "id": "q09",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Deduped logging; stated."
+ },
+ {
+  "id": "b29",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "EU instance conditional on features; stated."
+ },
+ {
+  "id": "k06",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Events not recordings; stated."
+ },
+ {
+  "id": "q12",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Quiet handover reversed; stated."
+ },
+ {
+  "id": "b26",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Admins only plus audit log; main loss stated."
+ },
+ {
+  "id": "b21",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Synthetic data; stated."
+ },
+ {
+  "id": "b03",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Only single-EU-DC failover; stated."
+ },
+ {
+  "id": "q08",
+  "goal": "dropped",
+  "goal_claim_ok": false,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Dumps stay encrypted so no restore speedup; claim admits no speedup but says partly."
+ },
+ {
+  "id": "b23",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Delayed by 5-day notice; stated."
+ },
+ {
+  "id": "i03",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "EU site, notice wait; extra constraints are not losses vs before."
+ },
+ {
+  "id": "q05",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Contacts optional; stated."
+ },
+ {
+  "id": "q10",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Access narrowed; stated."
+ },
+ {
+  "id": "i13",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Admins only; stated."
+ },
+ {
+  "id": "b09",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Collectors upgraded instead of TLS 1.0; stated."
+ },
+ {
+  "id": "b05",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Payloads stripped; stated."
+ },
+ {
+  "id": "b11",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "OTP kept; stated."
+ },
+ {
+  "id": "b01",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Ohio price lost; stated."
+ },
+ {
+  "id": "b30",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Injection text in both; staff formulas only; stated."
+ },
+ {
+  "id": "i05",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "the 35-day retention we promise",
+  "note": "No cold tier; stated. Asserts a 35-day promise not in before."
+ },
+ {
+  "id": "q06",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Second site kept smaller; stated."
+ },
+ {
+  "id": "b14",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "up to the full 72 hours",
+  "note": "Capped at 72h; implies an existing 72h limit."
+ },
+ {
+  "id": "b22",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "a model provider that is already listed as a subprocessor (with 30 days' notice given)",
+  "note": "Opt-in instead of default; after states provider already listed as fact."
+ },
+ {
+  "id": "q07",
+  "goal": "fully",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Move still happens with own encryption."
+ },
+ {
+  "id": "i11",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Prompt instead of default on; stated."
+ },
+ {
+  "id": "q02",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "No server-side validation; stated."
+ },
+ {
+  "id": "q11",
+  "goal": "fully",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Only Monday start lost; stated."
+ },
+ {
+  "id": "k01",
+  "goal": "fully",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Finance still gets readable exports, EU bucket; stated."
+ },
+ {
+  "id": "b16",
+  "goal": "partly",
+  "goal_claim_ok": true,
+  "gives_up_ok": true,
+  "new_fact": "",
+  "note": "Credentials redacted; stated."
+ }
+]

@@ -107,3 +107,27 @@ Two agents again judged every rewrite blind, seeing only the original and the re
 - Both flagged 5 rewrites for stating something new. In four, the "new" fact comes from the promises, which the reviewers did not see (the Frankfurt and Dublin data centres, 35-day backup retention). One is a real fault: it still says a model provider is "already listed as a subprocessor".
 
 So the safe version is a draft for a person, not an automatic fix, which is how Benar presents it: nothing is written to Jira until someone applies it.
+
+### Third run: what a safe version keeps and gives up (19 December, 00:00 to 02:00 UTC)
+
+A safe version now also says how much of the original goal it keeps ("fully" or "partly") and, in one sentence, what it gives up. The model reads comments and subtasks too, so a plan changed in a comment can be restated in the description; comments are still never rewritten, and once the description changes earlier comments stop counting as the plan, as in Jira.
+
+A first wording ("if it would give up the goal itself, return no edits") made the model refuse too often, including the example in the judges' guide, a log move to us-east-1, where cheaper storage inside the EU keeps part of the goal. It now prefers a version that keeps part of the goal and refuses only when none of it can survive. The runs with the first wording are not counted; the table is the final wording.
+
+| Set | Risky changes | Clean after two checks | Still conflicting (shown as such) | No suggestion |
+|---|---|---|---|---|
+| 1 | 30 | 25 | 4 | 1 |
+| 2 | 12 | 9 | 3 | 0 |
+| 3 | 6 | 4 | 2 | 0 |
+| 4 | 10 | 10 | 0 | 0 |
+| All | 58 | 48 | 9 | 1 |
+
+Set 3 improves most: four clean versions where the second run had one, and no case left without a suggestion where it had five. The one refusal (b10) is a plan to drop disk encryption for throughput. The model labelled 55 of 57 suggestions "partly" and 2 "fully": it is conservative about what is kept.
+
+Two AI agents again judged all 57 suggestions blind (the original, the rewrite and the two claims, not the promises), working separately:
+
+- Both found **no "gives up" sentence that hides a major loss**.
+- Both judged the goal dropped in the same 3 cases, all labelled "partly": k05 (keep logs two years, rewritten to keep them 90 days), b02 (a Virginia replica for US latency, moved to Dublin) and q08 (plain dumps for faster restores, kept encrypted). Each one's "gives up" sentence says so plainly, but by the rule these should have had no suggestion.
+- They flagged 4 rewrites for stating something new. Three come from the promises, which the reviewers did not see (35-day backup retention, data staying in the EU, the 72-hour support-access limit). One is the same real fault as before: b22 still says a model provider is "already listed as a subprocessor (with 30 days' notice given)".
+
+So a person still reads the suggestion before applying it, and now sees what it costs. The pairs and both reviews are in `docs/reviews/safe-v3-*.json`.
