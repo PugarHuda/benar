@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gateDecision, doneRecently, gateVerdict as verdictOf, gateOutcome, dueForReview, ownerMustDecide, REVIEW_DAYS, parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig } from './check.js';
+import { gateDecision, doneRecently, gateVerdict as verdictOf, gateOutcome, dueForReview, ownerMustDecide, REVIEW_DAYS, parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig, appAuthor, regoPolicy } from './check.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
 import { CONTEXT_CASES } from './bench-context.js';
@@ -374,4 +374,29 @@ test('finished work counts for a new promise only when it finished recently', ()
   assert.equal(doneRecently({ done: true, doneAt: '2027-01-10T00:00:00Z' }, now), true);
   assert.equal(doneRecently({ done: true, doneAt: '2026-12-01T00:00:00Z' }, now), false);
   assert.equal(doneRecently({ done: false, doneAt: '2027-01-10T00:00:00Z' }, now), false);
+});
+
+test('words from an app or agent comment are attributed to it, a person comment to nobody', () => {
+  const talk = 'Comments since then, oldest first. A later comment can change the plan above:\n[Comment] Let us keep it in Frankfurt.\n\n[Comment by an app or agent (Rovo)] Plan: move the logs to us-east-1 to save cost.\n\n[Comment] Agreed, ship it Friday.\n\nMore about this plan:\nSubtasks:\n- Copy buckets';
+  assert.equal(appAuthor('move the logs to us-east-1', talk), 'Rovo');
+  assert.equal(appAuthor('Agreed, ship it Friday', talk), null); // the next comment is a person's
+  assert.equal(appAuthor('Copy buckets', talk), null); // subtasks are not the app's comment
+  assert.equal(appAuthor('keep it in Frankfurt', talk), null);
+  assert.equal(appAuthor('', talk), null);
+});
+
+test('the policy export carries only promises with limits, and its patterns are the rules\' own', () => {
+  const claims = [
+    { id: 'A', source: 'DPA', section: '§4', text: 'EU only.', regions: ['eu-central-1'] },
+    { id: 'B', source: 'MSA', text: 'Be nice.' },
+    { id: 'C', source: 'Sec', text: 'TLS 1.2+.', minTls: '1.2', vendors: ['AWS'] },
+  ];
+  const rego = regoPolicy(claims, '2027-01-01T00:00:00Z');
+  const promises = JSON.parse(rego.slice(rego.indexOf('promises := ') + 12, rego.indexOf('\n\ndeny')));
+  assert.deepEqual(promises.map((p) => p.source), ['DPA §4', 'Sec']);
+  assert.deepEqual(promises[1], { source: 'Sec', text: 'TLS 1.2+.', regions: [], vendors: ['aws'], min_tls: 1.2 });
+  const pattern = JSON.parse(rego.match(/region_pattern := (.*)/)[1]).replace('(?i)', '');
+  assert.deepEqual('provider "aws" { region = "us-east-1" }'.match(new RegExp(pattern, 'gi')), ['us-east-1']);
+  assert.match(rego, /^package benar$/m);
+  assert.equal((rego.match(/^deny contains msg if/gm) || []).length, 3);
 });

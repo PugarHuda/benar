@@ -104,15 +104,32 @@ export async function readIssue(issueKey) {
 
 // What people said since the text last changed: "let's use the US bucket after all" is a plan change too. Editing the
 // text starts over. Restricted comments never reach the app, and the filter keeps it that way if that changes.
+// Comments by other apps are read: Automation for Jira and agents that write as an app put plans there too. Only Benar's own comments are
+// left out, since they quote the conflicting words. If Benar cannot tell which account is its own, it reads no app's.
+let selfId;
+async function ownAccountId() {
+  if (selfId) return selfId;
+  selfId = (await kvs.get('meta:self')) || (await jira(route`/rest/api/3/myself`).catch(() => null))?.accountId || null;
+  if (selfId) await kvs.set('meta:self', selfId);
+  return selfId;
+}
+const commentBy = (c) => (c.author?.accountType === 'app' ? `[Comment by an app or agent (${String(c.author.displayName || 'unnamed').replace(/[()[\]]/g, '')})]` : '[Comment]');
 export async function readComments(issueKey, since) {
-  const r = await jira(route`/rest/api/3/issue/${issueKey}/comment?orderBy=-created&maxResults=20`);
+  const [r, self] = await Promise.all([jira(route`/rest/api/3/issue/${issueKey}/comment?orderBy=-created&maxResults=50`), ownAccountId()]);
   return (r.comments || [])
-    .filter((c) => !c.visibility && c.author?.accountType !== 'app' && new Date(c.created) > new Date(since || 0))
+    .filter((c) => !c.visibility && (self ? c.author?.accountId !== self : c.author?.accountType !== 'app') && new Date(c.created) > new Date(since || 0))
     .reverse()
-    .map((c) => adfToText(c.body).trim())
-    .filter(Boolean)
+    .map((c) => [commentBy(c), adfToText(c.body).trim()])
+    .filter(([, text]) => text)
+    .map(([by, text]) => `${by} ${text}`)
     .join('\n\n')
     .slice(-6000);
+}
+// Who wrote a work item edit, when it was an app or agent: its name, else null.
+export async function appEditor(accountId) {
+  if (!accountId) return null;
+  const u = await jira(route`/rest/api/3/user?accountId=${accountId}`).catch(() => null);
+  return u?.accountType === 'app' ? u.displayName || 'an app' : null;
 }
 
 // Subtasks say more about the plan. Like comments, they can add a finding, never clear one. They share the parent's

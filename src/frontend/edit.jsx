@@ -1,7 +1,7 @@
 // The tabs that change things: promises and customers.
 import React, { useEffect, useState } from 'react';
 import {
-  Box, Button, ButtonGroup, DatePicker, DynamicTable, FileCard, FilePicker, Heading, Inline, Label, Link, Lozenge, SectionMessage, Select, Spinner, Stack, Text, TextArea, Textfield, User, UserPicker, xcss,
+  Box, Button, ButtonGroup, CodeBlock, DatePicker, DynamicTable, FileCard, FilePicker, Heading, Inline, Label, Link, Lozenge, SectionMessage, Select, Spinner, Stack, Text, TextArea, Textfield, User, UserPicker, xcss,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 import { cell, head, money, panel, useAct } from './common.jsx';
@@ -83,7 +83,7 @@ function EditPromise({ claim, close, reload, customers = [] }) {
   const { preview, start } = usePreview();
   const { busy, act, errorBox } = useAct();
   const set = (k) => (e) => setDraft((d) => ({ ...d, [k]: e.target.value }));
-  const payload = () => ({ id: claim.id, text: draft.text, source: draft.source, section: draft.section, topic: draft.topic, owner: draft.owner, enforce: draft.enforce || null,
+  const payload = () => ({ id: claim.id, text: draft.text, source: draft.source, section: draft.section, topic: draft.topic, owner: draft.owner, controls: draft.controls || '', enforce: draft.enforce || null,
     regions: commas(draft.regions), vendors: commas(draft.vendors), maxDays: draft.maxDays.trim() || 0, minTls: draft.minTls.trim(), until: draft.until, examples: { hold: lines(draft.hold), pass: lines(draft.pass) },
   });
   const reworded = draft.text.trim() !== claim.text;
@@ -102,6 +102,7 @@ function EditPromise({ claim, close, reload, customers = [] }) {
         <Inline space="space.100">
           <Stack><Label labelFor="edit-section">Section</Label><Textfield id="edit-section" defaultValue={draft.section} onChange={set('section')} /></Stack>
           <Stack><Label labelFor="edit-topic">Topic</Label><Textfield id="edit-topic" defaultValue={draft.topic} onChange={set('topic')} /></Stack>
+          <Stack><Label labelFor="edit-controls">Controls it evidences (optional)</Label><Textfield id="edit-controls" placeholder="SOC 2 CC6.1; ISO 27001 A.5.34" defaultValue={draft.controls || ''} onChange={set('controls')} /></Stack>
         </Inline>
         <Heading size="xsmall">Limits that code checks by itself (optional)</Heading>
         <Inline space="space.100" shouldWrap>
@@ -149,6 +150,9 @@ function EditPromise({ claim, close, reload, customers = [] }) {
   );
 }
 
+// A contract longer than Benar reads at once: say how much was left, so nobody takes the list for the whole document.
+const unreadNote = ({ unread, unreadPages }) => `Benar did not read all of this document: ${[unreadPages ? `${unreadPages} pages after page 150` : '', unread ? `the last ${unread}% of its text${unreadPages ? ' from the first 150 pages' : ''}` : ''].filter(Boolean).join(' and ')}. Paste the rest under "Find promises in a document" to read it too.`;
+
 function AddPromises({ reload }) {
   const [draft, setDraft] = useState({ text: '', source: '', section: '' });
   const [round, setRound] = useState(0);
@@ -159,15 +163,16 @@ function AddPromises({ reload }) {
   const { busy, act, errorBox } = useAct();
   const set = (k) => (e) => setDraft((d) => ({ ...d, [k]: e.target.value }));
   const reset = () => { setDraft({ text: '', source: '', section: '' }); setRound((n) => n + 1); };
-  const keep = (c) => act(async () => { await invoke('addClaim', { claim: c }); setFound(found.filter((x) => x !== c)); await reload(); });
+  const keep = (c) => act(async () => { await invoke('addClaim', { claim: c }); setFound({ ...found, candidates: found.candidates.filter((x) => x !== c) }); await reload(); });
   return (
     <Stack space="space.300">
       {errorBox}
       {found ? (
         <Box xcss={panel}>
           <Stack space="space.100">
-            <Heading size="small">{found.length ? `Found ${found.length} ${found.length === 1 ? "promise" : "promises"}. Keep the ones that count.` : 'No new promises to add from that text.'}</Heading>
-            {found.map((c) => (
+            <Heading size="small">{found.candidates.length ? `Found ${found.candidates.length} ${found.candidates.length === 1 ? "promise" : "promises"}. Keep the ones that count.` : 'No new promises to add from that text.'}</Heading>
+            {found.unread || found.unreadPages ? <SectionMessage appearance="warning"><Text>{unreadNote(found)}</Text></SectionMessage> : null}
+            {found.candidates.map((c) => (
               <Inline key={c.text} space="space.100" alignBlock="center" spread="space-between">
                 <Text>{`${c.section ? `${c.section} · ` : ''}${c.text}`}</Text>
                 <Button spacing="compact" isDisabled={busy} onClick={() => keep(c)}>Keep</Button>
@@ -196,7 +201,7 @@ function AddPromises({ reload }) {
         <Text size="small" color="color.text.subtle">Benar copies the promises it finds word for word, and flags them if the wording later disappears from the page. Benar has to be connected to Confluence on this site.</Text>
         <Inline space="space.100">
           <Textfield aria-label="Confluence page link" placeholder="https://…/wiki/spaces/…/pages/123456/…" defaultValue={url} onChange={(e) => setUrl(e.target.value)} />
-          <Button isDisabled={busy || !url} onClick={() => act(async () => setFound((await invoke('extractFromPage', { url })).candidates))}>{busy ? 'Reading…' : 'Find promises'}</Button>
+          <Button isDisabled={busy || !url} onClick={() => act(async () => setFound(await invoke('extractFromPage', { url })))}>{busy ? 'Reading…' : 'Find promises'}</Button>
         </Inline>
       </Stack>
       <Stack space="space.100">
@@ -207,6 +212,23 @@ function AddPromises({ reload }) {
         <FilePicker label="Or a PDF of the contract" onChange={(files) => { const f = files[0]; if (f) act(async () => setFound(await invoke('extractFromPdf', { data: f.data, source: paste.source || String(f.name || '').replace(/\.pdf$/i, '') }))); }} />
         <Text size="small" color="color.text.subtle">The document name above is used for the PDF too; without one, the file name. The text is read inside Forge.</Text>
       </Stack>
+    </Stack>
+  );
+}
+
+// The limits of every promise as an OPA / Conftest policy, for pull requests that change infrastructure.
+function PolicyExport({ policy }) {
+  const [open, setOpen] = useState(false);
+  if (!policy) return null;
+  return (
+    <Stack space="space.100">
+      <Heading size="small">Hold pull requests to the same promises</Heading>
+      <Text size="small" color="color.text.subtle">The allowed regions, approved vendors and lowest TLS version of your promises as a policy for OPA or Conftest. Add it to the repository that holds your Terraform or Kubernetes files and run it in CI: a plan that names a region, vendor or TLS version a promise does not allow fails, with the promise in the message. Nothing leaves Atlassian; your CI runs it.</Text>
+      <Inline space="space.100">
+        <FileCard fileName="benar.rego" fileType="text/plain" onDownload={() => new Blob([policy], { type: 'text/plain' })} />
+        <Button appearance="subtle" spacing="compact" onClick={() => setOpen(!open)}>{open ? 'Hide policy' : 'Show policy'}</Button>
+      </Inline>
+      {open ? <CodeBlock language="text" text={policy} /> : null}
     </Stack>
   );
 }
@@ -240,7 +262,7 @@ export function Promises({ data, reload }) {
           key: c.id,
           cells: [
             cell('t', <Text>{c.text}</Text>),
-            cell('s', `${c.source} ${c.section || ''}`),
+            cell('s', c.controls ? <Stack space="space.050"><Text>{`${c.source} ${c.section || ''}`}</Text><Text size="small" color="color.text.subtle">{c.controls}</Text></Stack> : `${c.source} ${c.section || ''}`),
             cell('g', (
               <Stack space="space.050">
                 <Lozenge appearance={STANDING[c.standing].appearance}>{STANDING[c.standing].label}</Lozenge>
@@ -260,6 +282,7 @@ export function Promises({ data, reload }) {
           ],
         }))}
       />
+      <PolicyExport policy={data.policy} />
       {data.isAdmin ? <AddPromises reload={reload} /> : <Text size="small" color="color.text.subtle">Only Jira admins can add or change promises.</Text>}
       {data.ended?.length ? (
         <Stack space="space.100">
@@ -303,6 +326,9 @@ function OwnTerms({ data, reload }) {
   );
 }
 
+// ponytail: the first five as links; a JQL search (benarOpen > 0) shows them all
+const keys = (list = []) => (list.length ? <Inline space="space.050" shouldWrap>{list.slice(0, 5).map((k) => <Link key={k} href={`/browse/${k}`}>{k}</Link>)}{list.length > 5 ? <Text size="small" color="color.text.subtle">{`+${list.length - 5} more`}</Text> : null}</Inline> : '');
+
 export function Customers({ data, reload }) {
   const [csv, setCsv] = useState('');
   const [round, setRound] = useState(0);
@@ -316,10 +342,10 @@ export function Customers({ data, reload }) {
       {errorBox}
       <DynamicTable
         rowsPerPage={20}
-        head={head('Customer', 'Annual value', 'Signed', 'Notice', 'Own terms', '')}
+        head={head('Customer', 'Annual value', 'Signed', 'Notice', 'Own terms', 'Open work at risk', 'Changes coming', '')}
         rows={data.customers.map((c) => ({
           key: c.id,
-          cells: [cell('n', c.name), cell('a', money(c.arr)), cell('d', (c.documents || []).join(', ')), cell('p', `${c.noticeDays} days`), cell('t', terms(c.terms, data.claims)), cell('x', remove(c))],
+          cells: [cell('n', c.name), cell('a', money(c.arr)), cell('d', (c.documents || []).join(', ')), cell('p', `${c.noticeDays} days`), cell('t', terms(c.terms, data.claims)), cell('r', keys(c.atRisk)), cell('c', keys(c.changing)), cell('x', remove(c))],
         }))}
       />
       {data.customers.length && data.claims.length ? <OwnTerms data={data} reload={reload} /> : null}

@@ -153,11 +153,12 @@ export async function onIssueEvent(event) {
   // A comment can change the plan, so work Benar already knows is judged again.
   if (event.eventType === 'avi:jira:commented:issue') {
     if (await getState(key)) await check(key);
+    else if (await kvs.get(`notice:${key}`)) await job({ type: 'notice', taskKey: key, actor: event.atlassianId }); // a copy of the notice, pasted
     return;
   }
   const changed = (event.changelog?.items || []).map((i) => i.field);
   // Jira events carry no labels, so a notify task is recognised by its stored link.
-  if (changed.includes('status') && (await kvs.get(`notice:${key}`))) await job({ type: 'notice', taskKey: key, actor: event.atlassianId });
+  if ((changed.includes('status') || changed.includes('Attachment')) && (await kvs.get(`notice:${key}`))) await job({ type: 'notice', taskKey: key, actor: event.atlassianId });
   const created = event.eventType === 'avi:jira:created:issue';
   if (created || changed.includes('labels') || changed.includes('description')) await job({ type: 'questionnaire', issueKey: key });
   if (!created && !changed.includes('summary') && !changed.includes('description')) return;
@@ -214,6 +215,7 @@ const brief = ({ findings, affected }) => ({
     promise: f.claim?.text,
     source: `${f.claim?.source} ${f.claim?.section}`.trim(),
     evidence: f.changeQuote,
+    written_by_app_or_agent: f.byApp || undefined,
     confirmed_by_rule: f.rule && !f.ruleOnly ? `names ${f.rule.join(', ')}` : undefined,
     why: f.why,
     open_question: f.question || undefined,

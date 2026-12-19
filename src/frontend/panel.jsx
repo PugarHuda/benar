@@ -31,6 +31,7 @@ function Finding({ f, onDecide, onReopen, onAnswer, busy }) {
           <Lozenge appearance={v.appearance} isBold>{v.label}</Lozenge>
           <Text weight="semibold">{f.claim ? `${f.claim.source} ${f.claim.section}` : f.claimId}</Text>
           {f.claim?.topic ? <Lozenge>{f.claim.topic}</Lozenge> : null}
+          {f.byApp ? <Lozenge appearance="new">{`Written by an app or agent: ${f.byApp}`}</Lozenge> : null}
           {f.rule && !f.ruleOnly ? <Lozenge appearance="inprogress">{`Confirmed by rule: ${f.rule.join(', ')}`}</Lozenge> : null}
           {f.claim?.owner ? <User accountId={f.claim.owner} /> : null}
         </Inline>
@@ -55,7 +56,7 @@ function Finding({ f, onDecide, onReopen, onAnswer, busy }) {
             {f.decision.taskKey ? <Text size="small">Task <Link href={`/browse/${f.decision.taskKey}`}>{f.decision.taskKey}</Link></Text> : null}
             {f.decision.note ? <Text size="small">"{f.decision.note}"</Text> : null}
             {f.decision.type === 'not_affected' ? <Text size="small" color="color.text.subtle">{`Looked at again by ${day(new Date(new Date(f.decision.at).getTime() + 90 * 86400000).toISOString())}, or sooner if more customers sign this promise`}</Text> : null}
-            {f.decision.type === 'notify' && f.decision.noticeDays ? <Text size="small">{f.decision.sentAt ? `Notice sent ${day(f.decision.sentAt)}` : 'Notice not sent yet'}</Text> : null}
+            {f.decision.type === 'notify' && f.decision.noticeDays ? <Text size="small">{f.decision.sentAt ? `Notice sent ${day(f.decision.sentAt)}${f.decision.proof === false ? '. No copy of the notice on its task yet: attach it there' : ''}` : 'Notice not sent yet'}</Text> : null}
             <Button appearance="subtle" spacing="compact" onClick={() => onReopen(f.claimId)} isDisabled={busy}>Reopen</Button>
           </Inline>
         ) : f.request ? (

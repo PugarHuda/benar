@@ -74,7 +74,7 @@ export function WorkItems({ data, projects, reload }) {
           {message ? <Text>{message}</Text> : null}
         </Stack>
       ) : null}
-      <Text size="small" color="color.text.subtle">{'Search in Jira with: benarOpen > 0, benarImpact = "major" or benarShipAfter > now().'}</Text>
+      <Text size="small" color="color.text.subtle">{'Search in Jira with: benarOpen > 0, benarImpact = "major" or benarShipAfter > now(). Before a release: fixVersion = "2.4" AND benarOpen > 0.'}</Text>
     </Stack>
   );
 }

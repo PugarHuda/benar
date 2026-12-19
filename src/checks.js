@@ -2,10 +2,10 @@
 import { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { chat } from '@forge/llm';
-import { MODEL, statedAsDone, buildMessages, parseReply, FINDINGS_SCHEMA, EDITS_SCHEMA, verifyFindings, exposure, isOpen, isHeld, isLive, applyRules, applyEdits, strongest, raisedInComments, adfToText, norm, shipping, addDays, impact, keywordBaseline, gateVerdict, gateOutcome, gateDecision, doneRecently, dueForReview, ownerMustDecide, REVIEW_DAYS, clearedByEdit, rollout, rolloutWithoutNames } from './check.js';
+import { MODEL, statedAsDone, buildMessages, parseReply, FINDINGS_SCHEMA, EDITS_SCHEMA, verifyFindings, exposure, isOpen, isHeld, isLive, applyRules, applyEdits, strongest, raisedInComments, adfToText, norm, shipping, addDays, impact, keywordBaseline, gateVerdict, gateOutcome, gateDecision, doneRecently, dueForReview, ownerMustDecide, REVIEW_DAYS, clearedByEdit, rollout, rolloutWithoutNames, appAuthor } from './check.js';
 import {
   isGenerated, DAILY_CHECK_LIMIT, listClaims, listCustomers, listStates, getState, putState, claimsVersion, bumpClaimsVersion, textHash,
-  useCheckBudget, audit, jira, isAdmin, fetchIssues, readIssue, readComments, readContext, planTalk, markPending, setIssueProperty, createLinkedTask, para, newId,
+  useCheckBudget, audit, jira, isAdmin, fetchIssues, readIssue, readComments, readContext, appEditor, planTalk, markPending, setIssueProperty, createLinkedTask, para, newId,
   requireIssue,
 } from './store.js';
 import { SAMPLE_CLAIMS } from './sample.js';
@@ -79,6 +79,20 @@ function carryOver(findings, prev, hash, claims, text) {
   });
 }
 
+// Name the app or agent that wrote the conflicting words: in its comment, or in an edit of the text it just made.
+// A finding keeps the name for as long as its words stay the same.
+async function byApps(findings, prev, comments, text, editor) {
+  const edited = await appEditor(editor);
+  const before = new Map((prev?.findings || []).map((f) => [f.claimId, f]));
+  return findings.map((f) => {
+    const old = before.get(f.claimId);
+    const inText = f.changeQuote && norm(text).includes(norm(f.changeQuote));
+    const by = appAuthor(f.changeQuote, comments) || (edited && inText && !(old && norm(old.changeQuote) === norm(f.changeQuote)) ? edited : null)
+      || (old?.byApp && norm(old.changeQuote) === norm(f.changeQuote) ? old.byApp : null);
+    return by ? { ...f, byApp: by } : f;
+  });
+}
+
 async function watchOwners(issueKey, findings, prev, claims) {
   const known = new Set((prev?.findings || []).filter(isOpen).map((f) => f.claimId));
   const owners = new Set(findings.filter((f) => isOpen(f) && !known.has(f.claimId)).map((f) => claims.find((c) => c.id === f.claimId)?.owner).filter(Boolean));
@@ -145,13 +159,14 @@ export async function checkIssue(issueKey, { force = false, actor } = {}) {
     if (known?.stored && !comments) state.stored = true;
   }
   state.findings = carryOver(state.findings, prev, hash, claims, issue.text);
+  state.findings = await byApps(state.findings, prev, comments, issue.text, prev?.hash !== hash ? actor : null);
   await putState(state);
   // Edited again while we were checking: leave the gate pending for the queued re-check.
   if (textHash((await readIssue(issueKey)).text) === hash) await setIssueProperty(state);
   await watchOwners(issueKey, state.findings, prev, claims);
   if (prev?.hash && prev.hash !== hash) await reportCleared(issueKey, clearedByEdit(prev.findings, state.findings), claims, issue, actor);
   if (state.findings.some(isOpen)) {
-    await audit({ actor: 'Benar', action: 'Checked', issueKey, detail: `${impact(state.findings)}: ${state.findings.filter(isOpen).map((f) => f.claimId).join(', ')}`, evidence: state.findings.filter(isOpen).map((f) => `"${f.changeQuote}"`).join(' | ') });
+    await audit({ actor: 'Benar', action: 'Checked', issueKey, detail: `${impact(state.findings)}: ${state.findings.filter(isOpen).map((f) => f.claimId).join(', ')}`, evidence: state.findings.filter(isOpen).map((f) => `"${f.changeQuote}"${f.byApp ? ` (written by ${f.byApp})` : ''}`).join(' | ') });
   }
   return state;
 }
@@ -441,9 +456,17 @@ export async function noticeTaskMoved(taskKey, actor) {
   const d = state?.findings.find((f) => f.claimId === link.claimId)?.decision;
   if (!d || d.taskKey !== taskKey) return;
   const done = Boolean((await fetchIssues([taskKey], 'app')).get(taskKey)?.done);
+  if (done && d.sentAt) { // already sent: a copy of the notice added later completes the evidence
+    if (d.proof === false && (await noticeProof(taskKey))) {
+      d.proof = true;
+      await putState(state);
+      await audit({ actor: actor || 'Jira', action: 'Copy of the customer notice added', issueKey: link.issueKey, detail: `Task ${taskKey}` });
+    }
+    return;
+  }
   if (done === Boolean(d.sentAt)) return;
-  if (done) d.sentAt = new Date().toISOString();
-  else delete d.sentAt;
+  if (done) Object.assign(d, { sentAt: new Date().toISOString(), proof: await noticeProof(taskKey) });
+  else { delete d.sentAt; delete d.proof; }
   await putState(state);
   const issue = await readIssue(link.issueKey);
   if (textHash(issue.text) === state.hash) await setIssueProperty(state);
@@ -451,7 +474,14 @@ export async function noticeTaskMoved(taskKey, actor) {
   if (done && shipAfter && !issue.duedate) {
     await jira(route`/rest/api/3/issue/${link.issueKey}`, { method: 'PUT', body: JSON.stringify({ fields: { duedate: shipAfter.slice(0, 10) } }) }).catch((e) => console.warn('due date not set', e.message));
   }
-  await audit({ actor: actor || 'Jira', action: done ? 'Customer notice sent' : 'Customer notice withdrawn', issueKey: link.issueKey, detail: `Task ${taskKey}${done ? `; earliest ship date ${shipAfter.slice(0, 10)}` : ''}` });
+  await audit({ actor: actor || 'Jira', action: done ? 'Customer notice sent' : 'Customer notice withdrawn', issueKey: link.issueKey, detail: `Task ${taskKey}${done ? `; earliest ship date ${shipAfter.slice(0, 10)}${d.proof ? '' : '; no copy of the sent notice on the task yet'}` : ''}` });
+  if (done && !d.proof) await postComment(taskKey, 'Benar: the notice period starts today. Attach the notice as it was sent, or paste it in a comment, so the evidence shows what customers were told and when.');
+}
+
+// Moving the task to Done says the notice went out; a copy of it on the task shows what it said.
+async function noticeProof(taskKey) {
+  const i = await jira(route`/rest/api/3/issue/${taskKey}?fields=attachment,comment`).catch(() => null);
+  return Boolean(i?.fields?.attachment?.length || (i?.fields?.comment?.comments || []).some((c) => c.author?.accountType !== 'app'));
 }
 
 // A customer answered the notice with an objection. It leaves the rollout until someone agrees a way forward with it.
