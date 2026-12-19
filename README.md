@@ -21,7 +21,7 @@ Contract tools tell you what you promised. Benar stops the work item that would 
 - **Evidence per promise.** Each promise has an Evidence export: every audit entry about it or about work that touched it, ending with the latest seal. Promises no work has touched for 90 days are marked, so nobody mistakes an untested promise for a kept one.
 - **Promise owners.** The owner is added as a watcher when a work item threatens their promise. Only the owner or a Jira admin can mark it as not affected or have it revised.
 - **Visible on every work item.** A *Benar* section in the right-hand column shows the status at a glance: *Breaks a promise*, *At risk*, *Design change due*, *Promise revision due*, *Notice not sent*, *Not before 2027-03-17* or *Clear to ship*.
-- **Workflow gate.** The `Benar promise gate` validator blocks a transition while a work item has an open finding, an unchecked edit, a design change or promise revision that has not happened yet, an unsent customer notice or a running notice period. The error message says which. It decides from Benar's own storage and the work item's current text, never from the issue property that JQL uses, so editing or deleting that property opens nothing.
+- **Workflow gate.** The `Benar promise gate` validator blocks a transition while a work item has an open finding, an unchecked edit, a design change or promise revision that has not happened yet, an unsent customer notice or a running notice period. The error message says which. It decides from Benar's own storage and the work item's current text, never from the issue property that JQL uses, so editing or deleting that property opens nothing. A Jira admin can switch the gate to *warn only* on the Audit trail tab, to try it on a team first: every transition goes through, and the audit trail records each one it would have refused.
 - **Try it before you promise it.** Draft a new promise, or new wording for an old one, and see which open work items would conflict or become safe before you save. A promise can carry examples of work that must be held and work that must pass; every preview tries them again.
 - **Promises that contradict each other.** Benar compares all promises and shows pairs that cannot both be kept, such as "delete everything within 30 days" and "keep backups for 35 days", with a quote from each. One click makes a task for the promise owner to decide which gives way.
 - **Rewording a promise** shows which customers signed the current wording before you save, and the audit trail keeps how many.
@@ -61,7 +61,16 @@ Two smaller benchmarks run in development ([docs/more-benchmarks.md](docs/more-b
 
 ### Hourly AI allowance
 
-Forge gives an app that is not a paid Marketplace app $1 of model use per hour, shared by every site that has it installed. A check costs about one cent. When the hour is used up, new work items stay blocked, the panel says when the allowance starts again, and Benar then checks them by itself.
+Forge gives an app that is not a paid Marketplace app $1 of model use per hour, shared by every site that has it installed. A check costs about one cent. When the hour is used up, new work items stay blocked, the panel says when the allowance starts again, and Benar then checks them by itself. The sample work items do not need it: their checks and their safe versions were recorded with the same model, so the core demo works even in an hour that is used up (*Check again* and *Ask the model* still run live).
+
+## Known limits
+
+- **Not used by a real team yet.** Benar was tested with a fictional company and with one real company's public policies. Every benchmark case, questionnaire question and review was written or done by AI agents, some of them separate from Benar's author; no person outside the project has used it.
+- **The hourly AI allowance is shared** by every site and, it seems, by the development and production environments. A busy hour delays new checks; it never lets work through unchecked.
+- **Safe versions are drafts.** In the last run, reviewers judged the goal dropped in 3 of 57 suggestions labelled "partly kept". The check for invented facts ("already listed", "has been approved") is a phrase list and misses other wording.
+- **Rovo** was tested on the development site only; the production test sites had no Rovo.
+- **Promises must be written down.** Benar checks work against promises it has on record; an unwritten promise, or one only in an email, is invisible to it.
+- **Scale.** Storage lists every tracked work item for the Benar page, which suits hundreds of open work items, not tens of thousands.
 
 ## Built with
 

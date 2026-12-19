@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig } from './check.js';
+import { gateOutcome, dueForReview, ownerMustDecide, REVIEW_DAYS, parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig } from './check.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
 import { CONTEXT_CASES } from './bench-context.js';
@@ -323,4 +323,29 @@ test('the recorded safe versions belong to the sample text', async () => {
   }
   // every held sample has one, so a judge's first suggestion needs no AI allowance
   for (const [hash, found] of Object.entries(SAMPLE_CHECKS)) if (found.length) assert.ok(SAMPLE_SUGGESTIONS[hash], `no recorded safe version for ${hash}`);
+});
+
+test('warn mode lets held work through and says what it would have held', () => {
+  const held = { result: false, errorMessage: 'Benar: the customer notice period is still running.' };
+  assert.deepEqual(gateOutcome(held, 'warn'), { result: true, warned: 'the customer notice period is still running.' });
+  assert.deepEqual(gateOutcome(held, undefined), held); // the default holds
+  assert.deepEqual(gateOutcome({ result: true }, 'warn'), { result: true });
+});
+
+test('a "not affected" decision is due for review after 90 days or once more customers signed', () => {
+  const now = Date.parse('2027-04-01T00:00:00Z');
+  const f = (at, signed) => ({ decision: { type: 'not_affected', at, signed } });
+  assert.equal(dueForReview(f('2027-03-01T00:00:00Z', 5), 5, now), false);
+  assert.equal(dueForReview(f(new Date(now - (REVIEW_DAYS + 1) * 86400000).toISOString(), 5), 5, now), true);
+  assert.equal(dueForReview(f('2027-03-01T00:00:00Z', 5), 6, now), true);
+  assert.equal(dueForReview({ decision: { type: 'notify', at: '2020-01-01T00:00:00Z' } }, 99, now), false);
+});
+
+test('only the promise owner (or an admin) waves a finding through or revises the promise', () => {
+  const claim = { owner: 'owner-1' };
+  assert.equal(ownerMustDecide(claim, 'author-2', 'not_affected'), true);
+  assert.equal(ownerMustDecide(claim, 'author-2', 'revise'), true);
+  assert.equal(ownerMustDecide(claim, 'author-2', 'redesign'), false);
+  assert.equal(ownerMustDecide(claim, 'owner-1', 'not_affected'), false);
+  assert.equal(ownerMustDecide({}, 'author-2', 'not_affected'), false);
 });

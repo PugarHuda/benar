@@ -339,6 +339,17 @@ export function gateVerdict(state, currentHash, now = new Date()) {
   return { result: true };
 }
 
+// Warn mode lets a team watch the gate before it holds anything: what it would refuse goes through and is recorded.
+export const gateOutcome = (verdict, mode) => (verdict.result || mode !== 'warn' ? verdict : { result: true, warned: verdict.errorMessage.replace(/^Benar: /, '') });
+
+// "Not affected" is a judgement about one moment: it is due for review after REVIEW_DAYS, or once more customers signed.
+export const REVIEW_DAYS = 90;
+export const dueForReview = (f, signedNow, now = Date.now()) => f.decision?.type === 'not_affected'
+  && (now - new Date(f.decision.at).getTime() > REVIEW_DAYS * 86400000 || signedNow > (f.decision.signed ?? Infinity));
+
+// Waving a finding through or changing the promise is the owner's call, not the author's (a Jira admin may also make it).
+export const ownerMustDecide = (claim, accountId, type) => Boolean(claim.owner) && claim.owner !== accountId && ['revise', 'not_affected'].includes(type);
+
 // Findings that held the work before an edit and are gone after it. Fine when the plan changed, but someone should see it.
 export const clearedByEdit = (before, after) => (before || []).filter((f) => isHeld(f) && !after.some((g) => g.claimId === f.claimId && isHeld(g)));
 

@@ -2,7 +2,7 @@
 import { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { chat } from '@forge/llm';
-import { MODEL, statedAsDone, buildMessages, parseReply, FINDINGS_SCHEMA, EDITS_SCHEMA, verifyFindings, exposure, isOpen, isHeld, isLive, applyRules, applyEdits, strongest, raisedInComments, adfToText, norm, shipping, addDays, impact, keywordBaseline, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames } from './check.js';
+import { MODEL, statedAsDone, buildMessages, parseReply, FINDINGS_SCHEMA, EDITS_SCHEMA, verifyFindings, exposure, isOpen, isHeld, isLive, applyRules, applyEdits, strongest, raisedInComments, adfToText, norm, shipping, addDays, impact, keywordBaseline, gateVerdict, gateOutcome, dueForReview, ownerMustDecide, REVIEW_DAYS, clearedByEdit, rollout, rolloutWithoutNames } from './check.js';
 import {
   isGenerated, DAILY_CHECK_LIMIT, listClaims, listCustomers, listStates, getState, putState, claimsVersion, bumpClaimsVersion, textHash,
   useCheckBudget, audit, jira, isAdmin, fetchIssues, readIssue, readComments, readContext, planTalk, markPending, setIssueProperty, createLinkedTask, para, newId,
@@ -12,7 +12,7 @@ import { SAMPLE_CHECKS } from './sample-checks.js';
 import { SAMPLE_SUGGESTIONS } from './sample-suggestions.js';
 
 export const OVERDUE_DAYS = 3;
-export const REVIEW_DAYS = 90; // a "not affected" decision is looked at again after this long
+export { REVIEW_DAYS };
 
 // ---------- the model ----------
 // Forge allows an app that is not a paid Marketplace app $1 of model use per hour, shared by every site that installed it.
@@ -177,12 +177,33 @@ async function postComment(issueKey, text, mention = []) {
 }
 
 // The workflow validator. It reads Benar's own record and the work item's text as they are now.
-export async function gate(issueKey) {
+async function gateCheck(issueKey) {
   if (await isGenerated(issueKey)) return { result: true };
   const [state, queued] = await Promise.all([getState(issueKey), kvs.get(`queued:${issueKey}`)]);
   // No record at all: the work item predates Benar. Queued but not checked yet: it waits, like any unchecked edit.
   if (!state) return queued ? gateVerdict({ hash: null, findings: [] }, null) : { result: true };
   return gateVerdict(state, textHash((await readIssue(issueKey)).text));
+}
+
+export async function gate(issueKey) {
+  const mode = await kvs.get('gate:mode');
+  let verdict;
+  try {
+    verdict = await gateCheck(issueKey);
+  } catch (e) {
+    if (mode !== 'warn') throw e; // holding work fails closed; watching it does not
+    verdict = { result: false, errorMessage: `Benar: could not check this work item (${e.message}).` };
+  }
+  const out = gateOutcome(verdict, mode);
+  if (out.warned) await audit({ actor: 'Benar', action: 'Gate in warn mode: let through', issueKey, detail: `Would have held it: ${out.warned}` });
+  return { result: out.result, ...(out.errorMessage ? { errorMessage: out.errorMessage } : {}) };
+}
+
+export async function setGateMode(mode, actor) {
+  if (mode === 'warn') await kvs.set('gate:mode', 'warn');
+  else await kvs.delete('gate:mode');
+  await audit({ actor, action: mode === 'warn' ? 'Gate set to warn only' : 'Gate set to hold work' });
+  return mode === 'warn' ? 'warn' : 'hold';
 }
 
 // ---------- decisions ----------
@@ -257,7 +278,7 @@ export async function decide(issueKey, claimId, type, note, accountId) {
   const claim = claims.find((c) => c.id === claimId);
   if (!claim) throw new Error('This promise was removed; re-run the check.');
   // Waving a finding through or changing the promise is the owner's call, not the author's.
-  if (claim.owner && claim.owner !== accountId && ['revise', 'not_affected'].includes(type) && !(await isAdmin())) {
+  if (ownerMustDecide(claim, accountId, type) && !(await isAdmin())) {
     throw new Error('This promise has an owner. Only the owner or a Jira admin can record this decision.');
   }
   const exp = exposure([claimId], claims, customers);
@@ -419,8 +440,7 @@ export async function reviewDecisions(now = Date.now()) {
   const issues = await fetchIssues(all.map((s) => s.issueKey), 'app');
   for (const state of all) {
     if (!state.hash || issues.get(state.issueKey)?.done !== false) continue;
-    const due = state.findings.filter((f) => f.decision?.type === 'not_affected'
-      && (now - new Date(f.decision.at).getTime() > REVIEW_DAYS * 86400000 || exposure([f.claimId], claims, customers).count > (f.decision.signed ?? Infinity)));
+    const due = state.findings.filter((f) => dueForReview(f, exposure([f.claimId], claims, customers).count, now));
     if (!due.length) continue;
     const deciders = due.map((f) => f.decision.by);
     for (const f of due) delete f.decision;

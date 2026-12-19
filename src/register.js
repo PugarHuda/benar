@@ -70,8 +70,8 @@ export async function endPromises(day = today()) {
 const DAY = 86400000;
 
 export async function registerView() {
-  const [claims, customers, all, admin, used, bench, history, conflicts, ended] = await Promise.all([
-    listClaims(), listCustomers(), listStates(), isAdmin(), usedToday(), kvs.get('bench:latest'), entriesByPrefix('history:'), kvs.get('conflicts:latest'), entriesByPrefix('ended:'),
+  const [claims, customers, all, admin, used, bench, history, conflicts, ended, gateMode] = await Promise.all([
+    listClaims(), listCustomers(), listStates(), isAdmin(), usedToday(), kvs.get('bench:latest'), entriesByPrefix('history:'), kvs.get('conflicts:latest'), entriesByPrefix('ended:'), kvs.get('gate:mode'),
   ]);
   const issues = await fetchIssues(all.map((s) => s.issueKey));
   const states = all.filter((s) => issues.has(s.issueKey));
@@ -103,6 +103,7 @@ export async function registerView() {
     customers: admin ? customers : [],
     ended: ended.map((e) => ({ id: e.value.id, text: e.value.text, source: `${e.value.source} ${e.value.section || ''}`.trim(), until: e.value.until })).sort((a, b) => b.until.localeCompare(a.until)),
     isAdmin: admin,
+    gateMode: gateMode === 'warn' ? 'warn' : 'hold',
     items,
     atRisk: hideNames(exposure(openIds, claims, customers)),
     standing: standing(claims, live),

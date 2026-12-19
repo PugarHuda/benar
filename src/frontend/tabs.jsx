@@ -206,6 +206,26 @@ function Seal({ seal }) {
   );
 }
 
+// The gate can watch before it holds: a team sees what it would refuse, in the trail below, before it refuses anything.
+function GateMode({ initial }) {
+  const [mode, setMode] = useState(initial);
+  const { busy, act, errorBox } = useAct();
+  const set = (m) => act(async () => setMode(await invoke('setGateMode', { mode: m })));
+  return (
+    <Stack space="space.100">
+      {errorBox}
+      <Inline space="space.100" alignBlock="center" shouldWrap>
+        <Text weight="semibold">Workflow gate</Text>
+        <Lozenge appearance={mode === 'warn' ? 'moved' : 'success'}>{mode === 'warn' ? 'Warn only' : 'Holds work'}</Lozenge>
+        <Button spacing="compact" isDisabled={busy} onClick={() => set(mode === 'warn' ? 'hold' : 'warn')}>{mode === 'warn' ? 'Hold work again' : 'Switch to warn only'}</Button>
+      </Inline>
+      <Text size="small" color="color.text.subtle">{mode === 'warn'
+        ? 'The Benar promise gate lets every transition through and records here each one it would have refused. Findings and decisions work as before.'
+        : 'The Benar promise gate refuses transitions while a promise is at stake. To try it on a team first, switch to warn only: nothing is held, and the trail shows what would have been.'}</Text>
+    </Stack>
+  );
+}
+
 export function Audit({ data }) {
   const [log, setLog] = useState(null);
   const { act, errorBox } = useAct();
@@ -216,6 +236,7 @@ export function Audit({ data }) {
     <Stack space="space.200">
       <Text>Every finding, decision, customer notice and change to a promise: who, when, and the words that led to it. Benar only adds entries; it never edits or removes them.</Text>
       {errorBox}
+      <GateMode initial={data.gateMode || 'hold'} />
       <Seal seal={log.seal} />
       <FileCard fileName={`benar-audit-${new Date().toISOString().slice(0, 10)}.csv`} fileType="text/csv" onDownload={async () => new Blob([`﻿${await invoke('auditCsv')}`], { type: 'text/csv' })} />
       <DynamicTable

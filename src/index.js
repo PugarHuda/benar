@@ -95,6 +95,7 @@ admin('checkOpenWork', async (p) => {
 admin('auditView', () => register.auditView());
 admin('auditCsv', (p) => register.auditCsv(p?.claimId));
 admin('verifyAudit', () => register.verifyAudit());
+admin('setGateMode', (p, actor) => checks.setGateMode(p?.mode, actor));
 admin('runBenchmark', async (p) => {
   // Safe-version and questionnaire sets: development only, results in the logs and bench:safe:* / bench:questions.
   if (p.kind && register.isDev()) return job({ type: 'benchmark', kind: p.kind });
