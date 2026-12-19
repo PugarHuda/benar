@@ -2,7 +2,7 @@
 import { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { chat } from '@forge/llm';
-import { MODEL, buildMessages, parseReply, FINDINGS_SCHEMA, EDITS_SCHEMA, verifyFindings, exposure, isOpen, isHeld, isLive, applyRules, applyEdits, strongest, raisedInComments, adfToText, norm, shipping, addDays, impact, keywordBaseline, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames } from './check.js';
+import { MODEL, statedAsDone, buildMessages, parseReply, FINDINGS_SCHEMA, EDITS_SCHEMA, verifyFindings, exposure, isOpen, isHeld, isLive, applyRules, applyEdits, strongest, raisedInComments, adfToText, norm, shipping, addDays, impact, keywordBaseline, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames } from './check.js';
 import {
   isGenerated, DAILY_CHECK_LIMIT, listClaims, listCustomers, listStates, getState, putState, claimsVersion, bumpClaimsVersion, textHash,
   useCheckBudget, audit, jira, isAdmin, fetchIssues, readIssue, readComments, readContext, planTalk, markPending, setIssueProperty, createLinkedTask, para, newId,
@@ -345,7 +345,7 @@ export async function suggest(issueKey) {
   const shown = withContext ? strongest(findings, withContext.findings, text) : findings;
   const remaining = shown.filter(isOpen).map((f) => { const c = claims.find((x) => x.id === f.claimId); return { source: `${c.source} ${c.section}`.trim(), why: f.why }; });
   await kvs.set(`suggest:${issueKey}`, { hash: state.hash, summary, description, edits: applied, verified: { hash: textHash(text), version, findings: shown } }, { ttl: { value: 1, unit: 'DAYS' } });
-  return { edits: applied, remaining, goalKept, givesUp };
+  return { edits: applied, remaining, goalKept, givesUp, unsupported: statedAsDone(issue.text, text, claims) };
 }
 
 export async function applySuggestion(issueKey, accountId) {

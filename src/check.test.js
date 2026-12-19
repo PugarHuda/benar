@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig } from './check.js';
+import { parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig } from './check.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
 import { CONTEXT_CASES } from './bench-context.js';
@@ -296,4 +296,17 @@ test('rollout as a feature flag: unbound now, each group from its date, objector
   assert.deepEqual(any.or[0], { in: [{ var: 'customer' }, ['Free Co']] });
   assert.equal(any.or[1].and[0]['>='][1], Date.parse('2027-01-17T00:00:00Z') / 1000);
   assert.ok(!JSON.stringify(flag).includes('Orbit'));
+});
+
+test('a safe version may not state as done what nobody said', () => {
+  const claims = [{ text: 'We give 30 days notice before adding a subprocessor.' }];
+  const before = 'Smart summaries send dashboard data to our model provider.';
+  const after = 'Smart summaries send dashboard data to a model provider that is already listed as a subprocessor (with 30 days notice given).';
+  assert.deepEqual(statedAsDone(before, after, claims), ['already listed as a subprocessor (with 30 days notice given)']);
+  assert.deepEqual(statedAsDone(before, 'Use a provider once it is listed as a subprocessor.', claims), []);
+  assert.deepEqual(statedAsDone('The vendor was approved by legal.', 'The vendor was approved by legal, in the EU.', claims), []);
+});
+
+test('a condition is not a claim that something was done', () => {
+  assert.deepEqual(statedAsDone('Send voice notes to Deepgram.', 'Send voice notes to Deepgram once customers have been notified of it.', []), []);
 });

@@ -143,6 +143,20 @@ function replaceInRun(nodes, find, replace) {
 }
 
 // Replace exact words in the summary and the description, keeping the formatting. Edits that match nothing are dropped.
+// A safe version may not state as done what nobody said was done. The model is told so; this catches it when it does
+// anyway: "already listed", "has been approved" and the like, found in the new text but in neither the old one nor a promise.
+// ponytail: a phrase list, not understanding; it misses "Acme is our approved vendor". Add phrases as reviews find them.
+const DONE = /\b(?:already|has been|have been|is now|are now|was|were)\s+(?:(?:formally|fully|officially)\s+)?(?:listed|approved|signed|added|notified|certified|registered|agreed|reviewed|audited|accepted)\b[^.;\n]*/gi;
+export function statedAsDone(before, after, claims) {
+  const known = norm(`${before}\n${claims.map((c) => c.text).join('\n')}`);
+  // Compared on the verb and the word after it ("approved by"), so a sentence the work item already had may be extended.
+  const core = (m) => norm(m).split(' ').slice(0, m.match(/^(?:has|have|is|are) /i) ? 4 : 3).join(' ');
+  // "once it has been approved" is a condition, which is what the model is asked to write.
+  const condition = (i) => /\b(?:once|after|until|when|if|before|unless)\b[^.;\n]{0,40}$/i.test(String(after).slice(Math.max(0, i - 60), i));
+  const found = [...String(after).matchAll(DONE)].filter((m) => !condition(m.index)).map((m) => m[0].trim());
+  return [...new Set(found)].filter((m) => !known.includes(core(m)));
+}
+
 export function applyEdits(summary, description, edits) {
   const doc = description ? structuredClone(description) : null;
   const title = { text: summary };

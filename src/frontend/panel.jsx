@@ -119,17 +119,21 @@ function SafeVersion({ busy, act, onApplied }) {
           <Lozenge appearance={result.goalKept === 'fully' ? 'success' : 'moved'}>{result.goalKept === 'fully' ? 'Goal kept' : 'Goal partly kept'}</Lozenge>
         </Inline>
         {result.givesUp ? <Text>{`What it gives up: ${result.givesUp}`}</Text> : null}
+        {result.goalKept !== 'fully' ? <Text size="small" color="color.text.subtle">Only part of the goal survives. Read what it gives up before you apply it.</Text> : null}
         {result.edits.map((e) => (
           <Stack key={e.find} space="space.050">
             <Text><Lozenge appearance="removed">Now</Lozenge> {e.find}</Text>
             <Text><Lozenge appearance="success">Safe</Lozenge> {e.replace}</Text>
           </Stack>
         ))}
+        {result.unsupported?.length
+          ? <SectionMessage appearance="warning" title="States something nobody said"><Text>{`The new wording says ${result.unsupported.map((u) => `"${u}"`).join(', ')}, but neither the work item nor the promises say so. Change it to a condition before you apply it.`}</Text></SectionMessage>
+          : null}
         {result.remaining.length
           ? <SectionMessage appearance="warning" title="Still conflicts">{result.remaining.map((r) => <Text key={r.source}>{`${r.source}: ${r.why}`}</Text>)}</SectionMessage>
           : <Text color="color.text.success">Benar checked this version: no promise is affected.</Text>}
         <Inline space="space.100">
-          <Button appearance={result.remaining.length ? 'default' : 'primary'} onClick={apply} isDisabled={busy}>Apply to the work item</Button>
+          <Button appearance={result.remaining.length || result.unsupported?.length ? 'default' : 'primary'} onClick={apply} isDisabled={busy}>Apply to the work item</Button>
           <Button appearance="subtle" onClick={() => setResult(null)} isDisabled={busy}>Dismiss</Button>
         </Inline>
       </Stack>
