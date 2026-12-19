@@ -52,6 +52,8 @@ function Finding({ f, onDecide, onReopen, onAnswer, busy }) {
           <Inline space="space.100" alignBlock="center" shouldWrap>
             <Lozenge appearance={DUE[f.decision.type] ? 'moved' : 'success'}>{DUE[f.decision.type] || f.decision.label}</Lozenge>
             <User accountId={f.decision.by} />
+            {f.decision.askedBy ? <Text size="small">approved; asked by</Text> : null}
+            {f.decision.askedBy ? <User accountId={f.decision.askedBy} /> : null}
             <Text size="small">{new Date(f.decision.at).toLocaleString()}</Text>
             {f.decision.taskKey ? <Text size="small">Task <Link href={`/browse/${f.decision.taskKey}`}>{f.decision.taskKey}</Link></Text> : null}
             {f.decision.note ? <Text size="small">"{f.decision.note}"</Text> : null}
