@@ -217,18 +217,18 @@ function AddPromises({ reload }) {
 }
 
 // The limits of every promise as an OPA / Conftest policy, for pull requests that change infrastructure.
-function PolicyExport({ policy }) {
+function Export({ title, help, fileName, text }) {
   const [open, setOpen] = useState(false);
-  if (!policy) return null;
+  if (!text) return null;
   return (
     <Stack space="space.100">
-      <Heading size="small">Hold pull requests to the same promises</Heading>
-      <Text size="small" color="color.text.subtle">The allowed regions, approved vendors and lowest TLS version of your promises as a policy for OPA or Conftest. Add it to the repository that holds your Terraform or Kubernetes files and run it in CI: a plan that names a region, vendor or TLS version a promise does not allow fails, with the promise in the message. Nothing leaves Atlassian; your CI runs it.</Text>
+      <Heading size="small">{title}</Heading>
+      <Text size="small" color="color.text.subtle">{help}</Text>
       <Inline space="space.100">
-        <FileCard fileName="benar.rego" fileType="text/plain" onDownload={() => new Blob([policy], { type: 'text/plain' })} />
-        <Button appearance="subtle" spacing="compact" onClick={() => setOpen(!open)}>{open ? 'Hide policy' : 'Show policy'}</Button>
+        <FileCard fileName={fileName} fileType="text/plain" onDownload={() => new Blob([text], { type: 'text/plain' })} />
+        <Button appearance="subtle" spacing="compact" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'}</Button>
       </Inline>
-      {open ? <CodeBlock language="text" text={policy} /> : null}
+      {open ? <CodeBlock language="text" text={text} /> : null}
     </Stack>
   );
 }
@@ -269,6 +269,8 @@ export function Promises({ data, reload }) {
                 {c.status === 'revising' ? <Lozenge appearance="moved">Being revised</Lozenge> : null}
                 {c.enforce === 'warn' ? <Lozenge appearance="new">Gate: warn only</Lozenge> : null}
                 {c.drifted ? <Lozenge appearance="moved">No longer on its page</Lozenge> : null}
+                {c.waived ? <Lozenge appearance="moved">{`Waived on ${c.waived.waived} of the last ${c.waived.of}`}</Lozenge> : null}
+                {c.waived ? <Text size="small" color="color.text.subtle">Work keeps being marked not affected. Revise the promise if practice has changed, or keep holding work to it.</Text> : null}
                 {c.until ? <Text size="small" color="color.text.subtle">{`Ends ${c.until}`}</Text> : null}
                 {c.touched && Date.now() - new Date(c.touched).getTime() < 90 * 86400000
                   ? <Text size="small" color="color.text.subtle">{`Last touched by work ${new Date(c.touched).toLocaleDateString()}`}</Text>
@@ -282,7 +284,10 @@ export function Promises({ data, reload }) {
           ],
         }))}
       />
-      <PolicyExport policy={data.policy} />
+      <Export title="Tell coding agents before they plan" fileName="AGENTS.md" text={data.agents}
+        help="Every promise and its limits as an AGENTS.md (or a skill) for Claude Code, Cursor, Codex or Rovo Dev. Put it in the repository: the agent knows the promises before it writes a plan, and checks the plan through Benar's MCP tool instead of finding out when the work item is held." />
+      <Export title="Hold pull requests to the same promises" fileName="benar.rego" text={data.policy}
+        help="The allowed regions, approved vendors and lowest TLS version of your promises as a policy for OPA or Conftest. Add it to the repository that holds your Terraform or Kubernetes files and run it in CI: a plan that names a region, vendor or TLS version a promise does not allow fails, with the promise in the message. Cloud policy names such as ELBSecurityPolicy-TLS-1-0-2015-04 count. Nothing leaves Atlassian; your CI runs it." />
       {data.isAdmin ? <AddPromises reload={reload} /> : <Text size="small" color="color.text.subtle">Only Jira admins can add or change promises.</Text>}
       {data.ended?.length ? (
         <Stack space="space.100">

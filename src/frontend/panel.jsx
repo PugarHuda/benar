@@ -69,18 +69,20 @@ function Finding({ f, onDecide, onReopen, onAnswer, busy }) {
               <Text size="small">{`asked: ${f.request.label}`}</Text>
               {f.request.note ? <Text size="small">"{f.request.note}"</Text> : null}
             </Inline>
-            <Inline space="space.050"><ButtonGroup>
-              <Button spacing="compact" onClick={() => onAnswer(f.claimId, true)} isDisabled={busy}>Approve</Button>
-              <Button spacing="compact" appearance="subtle" onClick={() => onAnswer(f.claimId, false)} isDisabled={busy}>Decline</Button>
-            </ButtonGroup></Inline>
-            <Text size="small" color="color.text.subtle">Only the owner of this promise or a Jira admin can answer. The work item stays blocked until then.</Text>
+            {f.canAnswer ? (
+              <Inline space="space.050"><ButtonGroup>
+                <Button spacing="compact" onClick={() => onAnswer(f.claimId, true)} isDisabled={busy}>Approve</Button>
+                <Button spacing="compact" appearance="subtle" onClick={() => onAnswer(f.claimId, false)} isDisabled={busy}>Decline</Button>
+              </ButtonGroup></Inline>
+            ) : null}
+            <Text size="small" color="color.text.subtle">{f.canAnswer ? 'You can answer as the promise owner or a Jira admin. The work item stays blocked until then.' : 'The owner of this promise or a Jira admin answers this. The work item stays blocked until then.'}</Text>
           </Stack>
         ) : f.open ? (
           <Stack space="space.100">
             <Inline space="space.050" rowSpace="space.050" shouldWrap>
               <Button onClick={() => setNoteFor('redesign')} isDisabled={busy}>Change the design</Button>
               <Button onClick={() => submit('notify')} isDisabled={busy}>Notify customers</Button>
-              <Button onClick={() => submit('revise')} isDisabled={busy}>Revise the promise</Button>
+              <Button onClick={() => submit('revise')} isDisabled={busy}>{f.asksOwner ? 'Ask to revise the promise' : 'Revise the promise'}</Button>
               <Button appearance="subtle" onClick={() => setNoteFor('not_affected')} isDisabled={busy}>Not affected</Button>
             </Inline>
             {noteFor ? (
@@ -91,7 +93,7 @@ function Finding({ f, onDecide, onReopen, onAnswer, busy }) {
                   onChange={(e) => setNote(e.target.value)}
                 />
                 <Inline space="space.100">
-                  <Button appearance="primary" onClick={() => submit(noteFor)} isDisabled={busy || (noteFor === 'not_affected' && !note.trim())}>Record decision</Button>
+                  <Button appearance="primary" onClick={() => submit(noteFor)} isDisabled={busy || (noteFor === 'not_affected' && !note.trim())}>{noteFor === 'not_affected' && f.asksOwner ? 'Ask the promise owner' : 'Record decision'}</Button>
                   <Button appearance="subtle" onClick={() => setNoteFor(null)}>Cancel</Button>
                 </Inline>
               </Stack>

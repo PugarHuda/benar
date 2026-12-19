@@ -36,6 +36,15 @@ export const today = () => new Date().toISOString().slice(0, 10);
 // One key per check instead of one counter, so checks that run at the same time are all counted.
 const usageKey = () => `usage:${today()}:`;
 export const usedToday = async () => (await entriesByPrefix(usageKey(), DAILY_CHECK_LIMIT)).length;
+// Checks that failed today, for the Benar page. One key, replaced each day.
+// ponytail: read-modify-write, so two failures at the same moment can keep only one; fine for a health line.
+export async function noteFailure(issueKey, message) {
+  const was = await kvs.get('meta:failures');
+  const now = was?.day === today() ? was : { day: today(), items: {} };
+  now.items[issueKey] = String(message || '').slice(0, 200);
+  await kvs.set('meta:failures', now);
+}
+export const failuresToday = async () => { const f = await kvs.get('meta:failures'); return f?.day === today() ? f.items : {}; };
 export async function useCheckBudget() {
   if ((await usedToday()) >= DAILY_CHECK_LIMIT) return false;
   await kvs.set(`${usageKey()}${randomUUID()}`, 1, { ttl: { value: 3, unit: 'DAYS' } });

@@ -49,13 +49,14 @@ export function WorkItems({ data, projects, reload }) {
       {data.items.length ? (
         <DynamicTable
           rowsPerPage={20}
-          head={head('Work item', 'Impact', 'Promises', 'Customers', 'Contract value', 'Decision')}
+          head={head('Work item', 'Impact', 'Promises', 'Written by an app', 'Customers', 'Contract value', 'Decision')}
           rows={data.items.map((s) => ({
             key: s.issueKey,
             cells: [
               cell('i', <Link href={`/browse/${s.issueKey}`}>{`${s.issueKey} ${s.summary || ''}`}</Link>),
               cell('m', <Lozenge appearance={IMPACT[s.impact]}>{s.impact}</Lozenge>),
               cell('f', s.promises.join(', ')),
+              cell('a', s.byApp || ''),
               cell('c', String(s.total.count)),
               cell('v', money(s.total.arr)),
               cell('s', <Decision s={s} reload={reload} />),

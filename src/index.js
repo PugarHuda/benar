@@ -5,7 +5,7 @@ import { kvs } from '@forge/kvs';
 import * as checks from './checks.js';
 import * as register from './register.js';
 import { isOpen, statusLabel } from './check.js';
-import { requireAdmin, requireIssue, requireJiraUser, markPending, useCheckBudget, listClaims, listCustomers, getState, claimsVersion, audit, textHash, jira } from './store.js';
+import { requireAdmin, requireIssue, requireJiraUser, markPending, useCheckBudget, listClaims, listCustomers, getState, claimsVersion, audit, textHash, jira, noteFailure } from './store.js';
 import { route } from '@forge/api';
 
 const queue = new Queue({ key: 'benar-checks' });
@@ -16,7 +16,7 @@ const check = (issueKey, force = false, actor) => job({ type: 'check', issueKey,
 const resolver = new Resolver();
 const issueKeyOf = (context) => context.extension?.issue?.key;
 
-resolver.define('issueView', ({ context }) => checks.issueView(issueKeyOf(context)));
+resolver.define('issueView', ({ context }) => checks.issueView(issueKeyOf(context), context.accountId));
 resolver.define('recheck', async ({ context }) => {
   await check(issueKeyOf(context), true);
   return { queued: true };
@@ -199,7 +199,10 @@ export async function onJob({ body }) {
   try {
     return await checks.checkIssue(body.issueKey, { force: body.force, actor: body.actor });
   } catch (e) {
-    if (!e.quota) throw e;
+    if (!e.quota) {
+      await noteFailure(body.issueKey, e.message).catch(() => {});
+      throw e;
+    }
     // Try again when the hour is over. Forge delays a job by 15 minutes at most, so this can take a few rounds.
     const wait = 3600 - (Math.floor(Date.now() / 1000) % 3600) + Math.ceil(Math.random() * 90);
     return queue.push({ body, delayInSeconds: Math.min(900, wait) });

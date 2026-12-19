@@ -258,16 +258,23 @@ async function generatedView(issueKey, saved) {
   return { ...base, note: `Benar made this task for ${parent}. It is never held. If a customer objects to the notice, record it here: that customer leaves the rollout of ${parent} until a way forward is agreed.`, notice: { parent, rollout: admin ? rollout(state.findings, claims, customers) : null } };
 }
 
-export async function issueView(issueKey) {
+export async function issueView(issueKey, accountId) {
   const generated = await kvs.get(`generated:${issueKey}`);
   if (generated) return generatedView(issueKey, generated.parent);
   const [state, claims, customers, issue, undo] = await Promise.all([getState(issueKey), listClaims(), listCustomers(), readIssue(issueKey), kvs.get(`undo:${issueKey}`)]);
   // Never checked, or edited since: the old findings are about a text that is gone.
   if (!state || (state.hash && state.hash !== textHash(issue.text))) return { issueKey, pending: true, claimCount: claims.length };
   const { findings, total, affected } = withExposure(state.findings, claims, customers);
+  // Who looks decides what the panel offers: the owner answers requests, anyone else asks. The resolvers check again.
+  const admin = accountId && state.findings.some((f) => f.request || isOpen(f)) ? await isAdmin() : false;
+  const ownerOf = (f) => claims.find((c) => c.id === f.claimId)?.owner;
   return {
     ...state,
-    findings: findings.map((f) => ({ ...f, open: isOpen(f), exposure: hideNames(f.exposure), elsewhere: !f.ruleOnly && Boolean(f.changeQuote) && !norm(issue.text).includes(norm(f.changeQuote)) })),
+    findings: findings.map((f) => ({
+      ...f, open: isOpen(f), exposure: hideNames(f.exposure), elsewhere: !f.ruleOnly && Boolean(f.changeQuote) && !norm(issue.text).includes(norm(f.changeQuote)),
+      canAnswer: Boolean(f.request && accountId) && (admin || !ownerOf(f) || ownerOf(f) === accountId),
+      asksOwner: Boolean(accountId) && !admin && Boolean(ownerOf(f)) && ownerOf(f) !== accountId,
+    })),
     total: hideNames(total),
     affected: hideNames(affected),
     impact: impact(state.findings),

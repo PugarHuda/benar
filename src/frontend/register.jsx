@@ -112,7 +112,7 @@ function App() {
         <TabPanel><Box xcss={tab}><Audit data={data} /></Box></TabPanel>
         <TabPanel><Box xcss={tab}><Accuracy data={data} reload={reload} /></Box></TabPanel>
       </Tabs>
-      <Text size="small" color="color.text.subtle">{`Checks today: ${data.usedToday} of ${data.limit}.`}</Text>
+      <Text size="small" color="color.text.subtle">{`Checks today: ${data.usedToday} of ${data.limit}.${data.failedToday?.length ? ` Failed today: ${data.failedToday.slice(0, 5).join(', ')}${data.failedToday.length > 5 ? ` and ${data.failedToday.length - 5} more` : ''}. Their gate stays closed; open one and press Check again.` : ''}`}</Text>
     </Stack>
   );
 }

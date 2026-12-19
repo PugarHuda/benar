@@ -1,7 +1,7 @@
 // The Benar page: register of promises and customers, imports, exports, questionnaires and sample data.
 import { getAppContext, route } from '@forge/api';
 import { kvs } from '@forge/kvs';
-import { CLAIMS_SCHEMA, ANSWERS_SCHEMA, CONFLICTS_SCHEMA, verifyConflicts, rollout, rolloutWithoutNames, exposure, isOpen, isHeld, isLive, statusLabel, impact, shipping, standing, claimStanding, customersFromCsv, toCsv, adfToText, norm, sealHash, verifySeals, flagdConfig, regoPolicy } from './check.js';
+import { CLAIMS_SCHEMA, ANSWERS_SCHEMA, CONFLICTS_SCHEMA, verifyConflicts, rollout, rolloutWithoutNames, exposure, isOpen, isHeld, isLive, statusLabel, impact, shipping, standing, claimStanding, customersFromCsv, toCsv, adfToText, norm, sealHash, verifySeals, flagdConfig, regoPolicy, agentsFile, waived } from './check.js';
 import { SAMPLE_CLAIMS, SAMPLE_CUSTOMERS, SAMPLE_ISSUES } from './sample.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
@@ -10,7 +10,7 @@ import { INDEPENDENT_CASES } from './bench-independent.js';
 import { QUESTION_CASES } from './bench-questions.js';
 import { askModel, withExposure, hideNames, runBenchmark, benchSafeVersions, OVERDUE_DAYS } from './checks.js';
 import {
-  DAILY_CHECK_LIMIT, entriesByPrefix, listClaims, listCustomers, listStates, listAudit, bumpClaimsVersion, usedToday, useCheckBudget,
+  DAILY_CHECK_LIMIT, entriesByPrefix, listClaims, listCustomers, listStates, listAudit, bumpClaimsVersion, usedToday, failuresToday, useCheckBudget,
   today, newId, audit, jira, confluence, isAdmin, fetchIssues, createIssue, para,
 } from './store.js';
 
@@ -70,8 +70,8 @@ export async function endPromises(day = today()) {
 const DAY = 86400000;
 
 export async function registerView() {
-  const [claims, customers, all, admin, used, bench, history, conflicts, ended, gateMode] = await Promise.all([
-    listClaims(), listCustomers(), listStates(), isAdmin(), usedToday(), kvs.get('bench:latest'), entriesByPrefix('history:'), kvs.get('conflicts:latest'), entriesByPrefix('ended:'), kvs.get('gate:mode'),
+  const [claims, customers, all, admin, used, bench, history, conflicts, ended, gateMode, failures] = await Promise.all([
+    listClaims(), listCustomers(), listStates(), isAdmin(), usedToday(), kvs.get('bench:latest'), entriesByPrefix('history:'), kvs.get('conflicts:latest'), entriesByPrefix('ended:'), kvs.get('gate:mode'), failuresToday(),
   ]);
   const issues = await fetchIssues(all.map((s) => s.issueKey));
   const states = all.filter((s) => issues.has(s.issueKey));
@@ -89,6 +89,7 @@ export async function registerView() {
       return {
         issueKey: s.issueKey, ...issues.get(s.issueKey), impact: impact(s.findings), shipping: shipping(s.findings), open: open.length, waitedDays, status: statusLabel(s), overdue: waitedDays >= OVERDUE_DAYS,
         total: hideNames(total), rollout: admin ? steps : rolloutWithoutNames(steps), flag: admin && steps ? JSON.stringify(flagdConfig(steps, s.issueKey), null, 2) : null, promises: findings.filter((f) => f.verdict !== 'unsure' || f.open || isOpen(f)).map((f) => `${f.claim?.source || ''} ${f.claim?.section || ''}`.trim()),
+        byApp: [...new Set(s.findings.map((f) => f.byApp).filter(Boolean))].join(', '),
       };
     })
     .filter((s) => s.promises.length)
@@ -100,12 +101,13 @@ export async function registerView() {
   const touched = new Map();
   for (const st of states) for (const f of st.findings) if (st.checkedAt > (touched.get(f.claimId) || '')) touched.set(f.claimId, st.checkedAt);
   return {
-    claims: claims.map((c) => ({ ...c, standing: claimStanding(c.id, live), cost: held.get(c.id) || { items: 0, days: 0 }, signed: exposure([c.id], claims, customers).count, touched: touched.get(c.id) || null })),
+    claims: claims.map((c) => ({ ...c, standing: claimStanding(c.id, live), cost: held.get(c.id) || { items: 0, days: 0 }, signed: exposure([c.id], claims, customers).count, touched: touched.get(c.id) || null, waived: waived(c.id, states) })),
     customers: admin ? customers.map((c) => ({ ...c, ...perCustomer.get(c.id) })) : [],
     ended: ended.map((e) => ({ id: e.value.id, text: e.value.text, source: `${e.value.source} ${e.value.section || ''}`.trim(), until: e.value.until })).sort((a, b) => b.until.localeCompare(a.until)),
     isAdmin: admin,
     gateMode: gateMode === 'warn' ? 'warn' : 'hold',
     policy: claims.some((c) => c.regions?.length || c.vendors?.length || c.minTls) ? regoPolicy(claims) : null,
+    agents: claims.length ? agentsFile(claims) : null,
     items,
     atRisk: hideNames(exposure(openIds, claims, customers)),
     standing: standing(claims, live),
@@ -114,6 +116,7 @@ export async function registerView() {
     dev: isDev(),
     conflicts: conflicts && { ...conflicts, pairs: conflicts.pairs.filter((x) => [x.a, x.b].every((id) => claims.some((c) => c.id === id))) },
     usedToday: used,
+    failedToday: Object.keys(failures).filter((k) => admin || issues.has(k)),
     limit: DAILY_CHECK_LIMIT,
     overdueDays: OVERDUE_DAYS,
   };
@@ -424,10 +427,15 @@ export async function weeklyDigest(now = new Date()) {
   const issues = await fetchIssues(all.map((s) => s.issueKey), 'app');
   const owed = new Map();
   for (const s of all.filter((x) => isLive(x, issues.get(x.issueKey)))) {
-    for (const f of s.findings.filter(isHeld)) {
+    for (const f of s.findings) {
       const c = claims.find((x) => x.id === f.claimId);
       if (!c?.owner) continue;
-      owed.set(c.owner, [...(owed.get(c.owner) || []), { key: s.issueKey, summary: issues.get(s.issueKey).summary, promise: `${c.source} ${c.section || ''}`.trim(), since: f.since || s.checkedAt }]);
+      // A notice period that ends within the week: the owner hears before the work can ship.
+      const d = f.decision;
+      const ends = d?.type === 'notify' && d.sentAt && d.noticeDays ? new Date(new Date(d.sentAt).getTime() + d.noticeDays * 86400000) : null;
+      const soon = ends && ends > now && ends - now <= 7 * 86400000;
+      if (!isHeld(f) && !soon) continue;
+      owed.set(c.owner, [...(owed.get(c.owner) || []), { key: s.issueKey, summary: issues.get(s.issueKey).summary, promise: `${c.source} ${c.section || ''}`.trim(), since: f.since || s.checkedAt, ends: soon ? ends.toISOString().slice(0, 10) : null }]);
     }
   }
   for (const [owner, all] of owed) {
@@ -437,8 +445,10 @@ export async function weeklyDigest(now = new Date()) {
     const list = all.filter((x) => ok.has(String(issues.get(x.key).id)));
     if (!list.length) continue;
     list.sort((a, b) => a.since.localeCompare(b.since));
-    const lines = list.slice(0, 20).map((x) => `${x.key} ${x.summary}: ${x.promise}, waiting since ${x.since.slice(0, 10)}`);
-    await jira(route`/rest/api/3/issue/${list[0].key}/notify`, { method: 'POST', body: JSON.stringify({ subject: `Benar: ${list.length} ${list.length === 1 ? 'decision waits' : 'decisions wait'} on promises you own`, textBody: lines.join('\n'), to: { users: [{ accountId: owner }] } }) })
+    const lines = list.slice(0, 20).map((x) => (x.ends ? `${x.key} ${x.summary}: the notice period for ${x.promise} ends ${x.ends}; it can ship after that` : `${x.key} ${x.summary}: ${x.promise}, waiting since ${x.since.slice(0, 10)}`));
+    const waiting = list.filter((x) => !x.ends).length;
+    const subject = waiting ? `Benar: ${waiting} ${waiting === 1 ? 'decision waits' : 'decisions wait'} on promises you own` : `Benar: ${list.length} notice ${list.length === 1 ? 'period ends' : 'periods end'} this week`;
+    await jira(route`/rest/api/3/issue/${list[0].key}/notify`, { method: 'POST', body: JSON.stringify({ subject, textBody: lines.join('\n'), to: { users: [{ accountId: owner }] } }) })
       .catch((e) => console.warn('digest not sent', e.message));
   }
 }
