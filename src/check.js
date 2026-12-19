@@ -201,6 +201,8 @@ export function strongest(first, second, text) {
 // The app or agent whose comment holds the quoted words, or null. Every comment starts with a marker (store.js), so a
 // comment ends where the next one, or the subtasks, begin.
 const COMMENT_BLOCK = /\[Comment(?: by an app or agent \(([^)]*)\))?\] ([\s\S]*?)(?=\n\n\[Comment|\n\nMore about this plan:|$)/g;
+// A comment's own text, unable to fake the marker that starts another comment (and so another author).
+export const commentBody = (text) => String(text || '').trim().replace(/\[Comment/gi, '(Comment');
 export function appAuthor(quote, comments) {
   const q = norm(quote);
   if (!q) return null;

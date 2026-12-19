@@ -2,7 +2,7 @@
 import api, { route } from '@forge/api';
 import { kvs, WhereConditions } from '@forge/kvs';
 import { createHash, randomUUID } from 'node:crypto';
-import { adfToText, gateProperty } from './check.js';
+import { adfToText, gateProperty, commentBody } from './check.js';
 
 const GENERATED_LABEL = 'benar-generated'; // for people to filter on; anyone can add a label, so code never trusts it
 export const DAILY_CHECK_LIMIT = 300; // ponytail: per-site cost guard on Forge LLM calls; raise or move to settings if real teams hit it
@@ -119,7 +119,7 @@ export async function readComments(issueKey, since) {
   return (r.comments || [])
     .filter((c) => !c.visibility && (self ? c.author?.accountId !== self : c.author?.accountType !== 'app') && new Date(c.created) > new Date(since || 0))
     .reverse()
-    .map((c) => [commentBy(c), adfToText(c.body).trim()])
+    .map((c) => [commentBy(c), commentBody(adfToText(c.body))])
     .filter(([, text]) => text)
     .map(([by, text]) => `${by} ${text}`)
     .join('\n\n')
