@@ -14,7 +14,7 @@ Benar stops Jira work that would break something your company promised its custo
 
 If Benar says it has used up its AI allowance for this hour: Forge gives free apps $1 of AI use per hour, shared by every site that has Benar. The samples still work. The allowance starts again on the hour, and waiting work items are then checked by themselves.
 
-5. **Optional: ask the agent.** If your site has no **Ask Rovo** button, Rovo is not switched on for it (new Free sites may not have it): skip this step, step 8 shows the same actions. Otherwise open **Ask Rovo**, click the agent name at the top of the chat, choose **Benar**, and ask *"Would moving our logs to a US region break a customer promise?"*.
+5. **Optional: ask the agent.** If your site has no **Ask Rovo** button, Rovo is not switched on for it (new Free sites may not have it): skip this step, step 8 shows the same actions. (Our own production test sites, one Free and one on a Standard trial, had no Rovo either; we tested the agent on our development site.) Otherwise open **Ask Rovo**, click the agent name at the top of the chat, choose **Benar**, and ask *"Would moving our logs to a US region break a customer promise?"*.
 6. **Optional: security questionnaire and contradictions.** On the Benar page:
    - Open **Questionnaire**, paste *"Where is customer data stored? Are you SOC 2 certified?"* and click **Answer**. The first answer cites its source and lists the open work items about to make it untrue. The second has no promise on record, so Benar does not make one up.
    - To turn an answer into a promise, write one for the second question, pick a customer from the list and click **Record as sent**. Benar now checks work against it.
