@@ -6,6 +6,7 @@ import { MODEL, statedAsDone, buildMessages, parseReply, FINDINGS_SCHEMA, EDITS_
 import {
   isGenerated, DAILY_CHECK_LIMIT, listClaims, listCustomers, listStates, getState, putState, claimsVersion, bumpClaimsVersion, textHash,
   useCheckBudget, audit, jira, isAdmin, fetchIssues, readIssue, readComments, readContext, planTalk, markPending, setIssueProperty, createLinkedTask, para, newId,
+  requireIssue,
 } from './store.js';
 import { SAMPLE_CLAIMS } from './sample.js';
 import { SAMPLE_CHECKS } from './sample-checks.js';
@@ -325,7 +326,13 @@ export async function answerRequest(issueKey, claimId, approve, accountId) {
   const r = f?.request;
   if (!r) throw new Error('Nothing here waits for the owner any more. Reload the panel.');
   const claim = (await listClaims()).find((c) => c.id === claimId);
-  if (claim?.owner && claim.owner !== accountId && !(await isAdmin())) throw new Error('Only the owner of this promise or a Jira admin can answer.');
+  if (!claim) throw new Error('This promise was removed; re-run the check.');
+  // Fail closed: the owner or a Jira admin answers. If the promise has no owner any more, answering takes edit rights,
+  // as deciding directly would.
+  if (claim.owner !== accountId && !(await isAdmin())) {
+    if (claim.owner) throw new Error('Only the owner of this promise or a Jira admin can answer.');
+    await requireIssue(issueKey, 'EDIT_ISSUES');
+  }
   if (approve) return decide(issueKey, claimId, r.type, r.note, accountId, r.by);
   delete f.request;
   await saveDecisionState(state);
