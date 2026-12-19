@@ -31,6 +31,7 @@ If no such version reaches the goal, the choice belongs to people: notify the cu
 
 ## Other tools
 
+- `get-agent-instructions`: every promise and its limits (regions, vendors, TLS, retention) as AGENTS.md text, as they are now. Read it at the start of a larger task; still check each concrete plan.
 - `find-promises`: what has been promised about a topic, such as encryption or AI.
 - `list-open-decisions`: work items that wait for a decision.
 - `get-check-receipt`: look up an earlier check by its receipt id, for example one quoted in a pull request you review. If `promises_changed_since` is true, check the change again.

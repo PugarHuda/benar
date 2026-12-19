@@ -273,6 +273,7 @@ export function Promises({ data, reload }) {
                 {c.waived ? <Text size="small" color="color.text.subtle">{`Work keeps being marked not affected${c.cost.days ? `, and it held ${c.cost.days} ${c.cost.days === 1 ? 'day' : 'days'} of work` : ''}. Revise the promise if practice has changed, or keep holding work to it.`}</Text> : null}
                 {c.reviseTask && c.waived ? <Text size="small">Task <Link href={`/browse/${c.reviseTask}`}>{c.reviseTask}</Link></Text>
                   : c.waived && data.isAdmin ? <Button spacing="compact" isDisabled={busy} onClick={() => act(async () => { await invoke('reviseTask', { claimId: c.id }); await reload(); })}>Make a task to revise it</Button> : null}
+                {c.costLine ? <Text size="small">{c.costLine}</Text> : null}
                 {c.record?.touched ? <Text size="small" color="color.text.subtle">{`${c.record.touched} work ${c.record.touched === 1 ? 'item' : 'items'} touched it: ${c.record.waived} not affected, ${c.record.redesigned} redesigned, ${c.record.notified} notified, ${c.record.revised} revised`}</Text> : null}
                 {c.until ? <Text size="small" color="color.text.subtle">{`Ends ${c.until}`}</Text> : null}
                 {c.touched && Date.now() - new Date(c.touched).getTime() < 90 * 86400000
