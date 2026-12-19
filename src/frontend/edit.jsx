@@ -270,7 +270,10 @@ export function Promises({ data, reload }) {
                 {c.enforce === 'warn' ? <Lozenge appearance="new">Gate: warn only</Lozenge> : null}
                 {c.drifted ? <Lozenge appearance="moved">No longer on its page</Lozenge> : null}
                 {c.waived ? <Lozenge appearance="moved">{`Waived on ${c.waived.waived} of the last ${c.waived.of}`}</Lozenge> : null}
-                {c.waived ? <Text size="small" color="color.text.subtle">Work keeps being marked not affected. Revise the promise if practice has changed, or keep holding work to it.</Text> : null}
+                {c.waived ? <Text size="small" color="color.text.subtle">{`Work keeps being marked not affected${c.cost.days ? `, and it held ${c.cost.days} ${c.cost.days === 1 ? 'day' : 'days'} of work` : ''}. Revise the promise if practice has changed, or keep holding work to it.`}</Text> : null}
+                {c.reviseTask && c.waived ? <Text size="small">Task <Link href={`/browse/${c.reviseTask}`}>{c.reviseTask}</Link></Text>
+                  : c.waived && data.isAdmin ? <Button spacing="compact" isDisabled={busy} onClick={() => act(async () => { await invoke('reviseTask', { claimId: c.id }); await reload(); })}>Make a task to revise it</Button> : null}
+                {c.record?.touched ? <Text size="small" color="color.text.subtle">{`${c.record.touched} work ${c.record.touched === 1 ? 'item' : 'items'} touched it: ${c.record.waived} not affected, ${c.record.redesigned} redesigned, ${c.record.notified} notified, ${c.record.revised} revised`}</Text> : null}
                 {c.until ? <Text size="small" color="color.text.subtle">{`Ends ${c.until}`}</Text> : null}
                 {c.touched && Date.now() - new Date(c.touched).getTime() < 90 * 86400000
                   ? <Text size="small" color="color.text.subtle">{`Last touched by work ${new Date(c.touched).toLocaleDateString()}`}</Text>

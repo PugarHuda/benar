@@ -1,9 +1,32 @@
 import React, { useEffect, useState } from 'react';
-import ForgeReconciler, { Box, Button, Heading, Inline, Link, Lozenge, SectionMessage, Select, Spinner, Stack, Tab, TabList, TabPanel, Tabs, Text, xcss } from '@forge/react';
+import ForgeReconciler, { Box, Button, Heading, Inline, Link, Lozenge, SectionMessage, Select, Spinner, Stack, Tab, TabList, TabPanel, Tabs, Text, Textfield, xcss } from '@forge/react';
 import { invoke } from '@forge/bridge';
 import { Stat, money, useAct } from './common.jsx';
 import { WorkItems, Documents, Questionnaire, Audit, Accuracy } from './tabs.jsx';
 import { Promises, Customers } from './edit.jsx';
+
+function Footer({ data, reload }) {
+  const { busy, act, errorBox } = useAct();
+  const [day, setDay] = useState('');
+  const [note, setNote] = useState(null);
+  const failed = data.failedToday || [];
+  return (
+    <Stack space="space.100">
+      {errorBox}
+      <Inline space="space.100" alignBlock="center" shouldWrap>
+        <Text size="small" color="color.text.subtle">{`Checks today: ${data.usedToday} of ${data.limit}.${failed.length ? ` Failed today: ${failed.slice(0, 5).join(', ')}${failed.length > 5 ? ` and ${failed.length - 5} more` : ''}. Their gate stays closed until a check passes.` : ''}`}</Text>
+        {failed.length && data.isAdmin ? <Button spacing="compact" isDisabled={busy} onClick={() => act(async () => { const r = await invoke('recheckFailed'); setNote(`Checking ${r.queued} again in the background.`); await reload(); })}>Check them again</Button> : null}
+      </Inline>
+      {data.dev && data.isAdmin ? (
+        <Inline space="space.100" alignBlock="center">
+          <Box xcss={xcss({ width: '200px' })}><Textfield placeholder="Monday, YYYY-MM-DD" onChange={(e) => setDay(e.target.value)} /></Box>
+          <Button spacing="compact" isDisabled={busy || !day} onClick={() => act(async () => { await invoke('runDigest', { day }); setNote(`Digest sent as of ${day}.`); })}>Send the Monday digest (development)</Button>
+        </Inline>
+      ) : null}
+      {note ? <Text size="small">{note}</Text> : null}
+    </Stack>
+  );
+}
 
 function Sample({ hasData, reload, refresh, projects }) {
   const [project, setProject] = useState(null);
@@ -112,7 +135,7 @@ function App() {
         <TabPanel><Box xcss={tab}><Audit data={data} /></Box></TabPanel>
         <TabPanel><Box xcss={tab}><Accuracy data={data} reload={reload} /></Box></TabPanel>
       </Tabs>
-      <Text size="small" color="color.text.subtle">{`Checks today: ${data.usedToday} of ${data.limit}.${data.failedToday?.length ? ` Failed today: ${data.failedToday.slice(0, 5).join(', ')}${data.failedToday.length > 5 ? ` and ${data.failedToday.length - 5} more` : ''}. Their gate stays closed; open one and press Check again.` : ''}`}</Text>
+      <Footer data={data} reload={reload} />
     </Stack>
   );
 }

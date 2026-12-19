@@ -1,7 +1,7 @@
 // The Benar page: register of promises and customers, imports, exports, questionnaires and sample data.
 import { getAppContext, route } from '@forge/api';
 import { kvs } from '@forge/kvs';
-import { CLAIMS_SCHEMA, ANSWERS_SCHEMA, CONFLICTS_SCHEMA, verifyConflicts, rollout, rolloutWithoutNames, exposure, isOpen, isHeld, isLive, statusLabel, impact, shipping, standing, claimStanding, customersFromCsv, toCsv, adfToText, norm, sealHash, verifySeals, flagdConfig, regoPolicy, agentsFile, waived } from './check.js';
+import { CLAIMS_SCHEMA, ANSWERS_SCHEMA, CONFLICTS_SCHEMA, verifyConflicts, rollout, rolloutWithoutNames, exposure, isOpen, isHeld, isLive, statusLabel, impact, shipping, standing, claimStanding, customersFromCsv, toCsv, adfToText, norm, sealHash, verifySeals, flagdConfig, regoPolicy, agentsFile, waived, promiseRecord } from './check.js';
 import { SAMPLE_CLAIMS, SAMPLE_CUSTOMERS, SAMPLE_ISSUES } from './sample.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
@@ -70,8 +70,8 @@ export async function endPromises(day = today()) {
 const DAY = 86400000;
 
 export async function registerView() {
-  const [claims, customers, all, admin, used, bench, history, conflicts, ended, gateMode, failures] = await Promise.all([
-    listClaims(), listCustomers(), listStates(), isAdmin(), usedToday(), kvs.get('bench:latest'), entriesByPrefix('history:'), kvs.get('conflicts:latest'), entriesByPrefix('ended:'), kvs.get('gate:mode'), failuresToday(),
+  const [claims, customers, all, admin, used, bench, history, conflicts, ended, gateMode, failures, revising] = await Promise.all([
+    listClaims(), listCustomers(), listStates(), isAdmin(), usedToday(), kvs.get('bench:latest'), entriesByPrefix('history:'), kvs.get('conflicts:latest'), entriesByPrefix('ended:'), kvs.get('gate:mode'), failuresToday(), entriesByPrefix('revise:'),
   ]);
   const issues = await fetchIssues(all.map((s) => s.issueKey));
   const states = all.filter((s) => issues.has(s.issueKey));
@@ -101,7 +101,7 @@ export async function registerView() {
   const touched = new Map();
   for (const st of states) for (const f of st.findings) if (st.checkedAt > (touched.get(f.claimId) || '')) touched.set(f.claimId, st.checkedAt);
   return {
-    claims: claims.map((c) => ({ ...c, standing: claimStanding(c.id, live), cost: held.get(c.id) || { items: 0, days: 0 }, signed: exposure([c.id], claims, customers).count, touched: touched.get(c.id) || null, waived: waived(c.id, states) })),
+    claims: claims.map((c) => ({ ...c, standing: claimStanding(c.id, live), cost: held.get(c.id) || { items: 0, days: 0 }, signed: exposure([c.id], claims, customers).count, touched: touched.get(c.id) || null, waived: waived(c.id, states), record: promiseRecord(c.id, states), reviseTask: revising.find((r) => r.key === `revise:${c.id}`)?.value || null })),
     customers: admin ? customers.map((c) => ({ ...c, ...perCustomer.get(c.id) })) : [],
     ended: ended.map((e) => ({ id: e.value.id, text: e.value.text, source: `${e.value.source} ${e.value.section || ''}`.trim(), until: e.value.until })).sort((a, b) => b.until.localeCompare(a.until)),
     isAdmin: admin,
@@ -351,6 +351,28 @@ export async function resolveConflict({ a, b, projectKey }, actor) {
   return { ...pair, taskKey };
 }
 
+// A promise that keeps being waived: hand its revision to the owner as a task, in the space of the last waived work item.
+export async function reviseTask(claimId, actor) {
+  const existing = await kvs.get(`revise:${claimId}`);
+  // A task someone deleted since does not count: make a new one.
+  if (existing && await jira(route`/rest/api/3/issue/${existing}?fields=summary`).then(() => true, () => false)) return existing;
+  const [claims, states] = await Promise.all([listClaims(), listStates()]);
+  const claim = claims.find((c) => c.id === claimId);
+  const w = claim && waived(claimId, states);
+  if (!w) throw new Error('This promise is no longer waived often enough to suggest a revision.');
+  const rec = promiseRecord(claimId, states);
+  const name = `${claim.source} ${claim.section || ''}`.trim();
+  const taskKey = await createIssue(w.lastKey.split('-')[0], `Revise or keep the promise ${name}: waived on ${w.waived} of the last ${w.of} work items`, [
+    para(`${name}: "${claim.text}"`),
+    para(`Work items that touched it: ${rec.touched}. Marked not affected: ${rec.waived}. Redesigned: ${rec.redesigned}. Customers notified: ${rec.notified}. Revised: ${rec.revised}.`),
+    para('If practice has changed, revise the promise and try its new wording on the Benar page (Promises, Edit, Preview). If not, keep holding work to it and say so here.'),
+  ], { labels: ['benar-generated'], ...(claim.owner ? { assignee: { id: claim.owner } } : {}) });
+  await kvs.set(`generated:${taskKey}`, true);
+  await kvs.set(`revise:${claimId}`, taskKey);
+  await audit({ actor, action: 'Revision handed over', detail: `${name}: waived on ${w.waived} of the last ${w.of}; task ${taskKey}` });
+  return taskKey;
+}
+
 // ---------- customer security questionnaires ----------
 async function citeAnswers(questions, claims) {
   const { raw } = await askModel([
@@ -438,6 +460,12 @@ export async function weeklyDigest(now = new Date()) {
       owed.set(c.owner, [...(owed.get(c.owner) || []), { key: s.issueKey, summary: issues.get(s.issueKey).summary, promise: `${c.source} ${c.section || ''}`.trim(), since: f.since || s.checkedAt, ends: soon ? ends.toISOString().slice(0, 10) : null }]);
     }
   }
+  // A promise its owner keeps waving through: one line, so the owner decides whether it still says what the company does.
+  for (const c of claims.filter((x) => x.owner)) {
+    const w = waived(c.id, all);
+    if (!w || !issues.get(w.lastKey)) continue;
+    owed.set(c.owner, [...(owed.get(c.owner) || []), { key: w.lastKey, summary: issues.get(w.lastKey).summary, promise: `${c.source} ${c.section || ''}`.trim(), since: '', waived: `waived on ${w.waived} of the last ${w.of} work items that touched it: revise it, or keep holding work to it` }]);
+  }
   for (const [owner, all] of owed) {
     // Read as the app, so each owner hears only about work items they may see.
     const ok = await jira(route`/rest/api/3/permissions/check`, { method: 'POST', body: JSON.stringify({ accountId: owner, projectPermissions: [{ permissions: ['BROWSE_PROJECTS'], issues: all.map((x) => Number(issues.get(x.key).id)) }] }) })
@@ -445,9 +473,12 @@ export async function weeklyDigest(now = new Date()) {
     const list = all.filter((x) => ok.has(String(issues.get(x.key).id)));
     if (!list.length) continue;
     list.sort((a, b) => a.since.localeCompare(b.since));
-    const lines = list.slice(0, 20).map((x) => (x.ends ? `${x.key} ${x.summary}: the notice period for ${x.promise} ends ${x.ends}; it can ship after that` : `${x.key} ${x.summary}: ${x.promise}, waiting since ${x.since.slice(0, 10)}`));
-    const waiting = list.filter((x) => !x.ends).length;
-    const subject = waiting ? `Benar: ${waiting} ${waiting === 1 ? 'decision waits' : 'decisions wait'} on promises you own` : `Benar: ${list.length} notice ${list.length === 1 ? 'period ends' : 'periods end'} this week`;
+    const lines = list.slice(0, 20).map((x) => (x.waived ? `${x.promise}: ${x.waived} (last: ${x.key})` : x.ends ? `${x.key} ${x.summary}: the notice period for ${x.promise} ends ${x.ends}; it can ship after that` : `${x.key} ${x.summary}: ${x.promise}, waiting since ${x.since.slice(0, 10)}`));
+    const waiting = list.filter((x) => !x.ends && !x.waived).length;
+    const ending = list.filter((x) => x.ends).length;
+    if (isDev()) console.log('digest lines', JSON.stringify(lines));
+    const subject = waiting ? `Benar: ${waiting} ${waiting === 1 ? 'decision waits' : 'decisions wait'} on promises you own`
+      : ending ? `Benar: ${ending} notice ${ending === 1 ? 'period ends' : 'periods end'} this week` : 'Benar: a promise you own keeps being waived';
     await jira(route`/rest/api/3/issue/${list[0].key}/notify`, { method: 'POST', body: JSON.stringify({ subject, textBody: lines.join('\n'), to: { users: [{ accountId: owner }] } }) })
       .catch((e) => console.warn('digest not sent', e.message));
   }

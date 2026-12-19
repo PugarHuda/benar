@@ -44,6 +44,12 @@ export async function noteFailure(issueKey, message) {
   now.items[issueKey] = String(message || '').slice(0, 200);
   await kvs.set('meta:failures', now);
 }
+export async function clearFailure(issueKey) {
+  const was = await kvs.get('meta:failures');
+  if (was?.items?.[issueKey] === undefined) return;
+  delete was.items[issueKey];
+  await kvs.set('meta:failures', was);
+}
 export const failuresToday = async () => { const f = await kvs.get('meta:failures'); return f?.day === today() ? f.items : {}; };
 export async function useCheckBudget() {
   if ((await usedToday()) >= DAILY_CHECK_LIMIT) return false;

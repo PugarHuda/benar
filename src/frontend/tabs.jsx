@@ -43,24 +43,25 @@ export function WorkItems({ data, projects, reload }) {
   const [project, setProject] = useState(null);
   const [message, setMessage] = useState(null);
   const { busy, act, errorBox } = useAct();
+  const byApps = data.items.some((s) => s.byApp); // a column that is empty everywhere only confuses
   return (
     <Stack space="space.200">
       {errorBox}
       {data.items.length ? (
         <DynamicTable
           rowsPerPage={20}
-          head={head('Work item', 'Impact', 'Promises', 'Written by an app', 'Customers', 'Contract value', 'Decision')}
+          head={head(...['Work item', 'Impact', 'Promises', byApps ? 'Written by an app' : null, 'Customers', 'Contract value', 'Decision'].filter(Boolean))}
           rows={data.items.map((s) => ({
             key: s.issueKey,
             cells: [
               cell('i', <Link href={`/browse/${s.issueKey}`}>{`${s.issueKey} ${s.summary || ''}`}</Link>),
               cell('m', <Lozenge appearance={IMPACT[s.impact]}>{s.impact}</Lozenge>),
               cell('f', s.promises.join(', ')),
-              cell('a', s.byApp || ''),
+              byApps ? cell('a', s.byApp || '') : null,
               cell('c', String(s.total.count)),
               cell('v', money(s.total.arr)),
               cell('s', <Decision s={s} reload={reload} />),
-            ],
+            ].filter(Boolean),
           }))}
         />
       ) : <EmptyState header="No work item affects a promise yet" description="Benar checks every new and edited work item. Findings show up here." />}

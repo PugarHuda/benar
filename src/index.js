@@ -4,8 +4,8 @@ import { Queue } from '@forge/events';
 import { kvs } from '@forge/kvs';
 import * as checks from './checks.js';
 import * as register from './register.js';
-import { isOpen, statusLabel } from './check.js';
-import { requireAdmin, requireIssue, requireJiraUser, markPending, useCheckBudget, listClaims, listCustomers, getState, claimsVersion, audit, textHash, jira, noteFailure } from './store.js';
+import { isOpen, statusLabel, agentsFile } from './check.js';
+import { requireAdmin, requireIssue, requireJiraUser, markPending, useCheckBudget, listClaims, listCustomers, getState, claimsVersion, audit, textHash, jira, noteFailure, clearFailure, failuresToday } from './store.js';
 import { route } from '@forge/api';
 
 const queue = new Queue({ key: 'benar-checks' });
@@ -102,6 +102,20 @@ admin('checkOpenWork', async (p) => {
   for (const k of keys) await check(k);
   return { queued: keys.length };
 });
+admin('recheckFailed', async (p, actor) => {
+  const keys = Object.keys(await failuresToday());
+  for (const k of keys) await check(k, true, actor);
+  return { queued: keys.length };
+});
+admin('reviseTask', (p, actor) => register.reviseTask(p.claimId, actor));
+// Development only: send the Monday digest as of a given day, to see its lines without waiting for Monday.
+admin('runDigest', async (p) => {
+  if (!register.isDev()) throw new Error('Development only.');
+  const at = new Date(`${String(p?.day || '').slice(0, 10)}T09:00:00Z`);
+  if (Number.isNaN(at.getTime()) || at.getUTCDay() !== 1) throw new Error('Give a Monday as YYYY-MM-DD.');
+  await register.weeklyDigest(at);
+  return { sent: true };
+});
 admin('auditView', () => register.auditView());
 admin('auditCsv', (p) => register.auditCsv(p?.claimId));
 admin('verifyAudit', () => register.verifyAudit());
@@ -197,7 +211,9 @@ export async function onJob({ body }) {
   if (body.type === 'questionnaire') return register.answerWorkItem(body.issueKey);
   if (body.type === 'benchmark') return register.benchmark(body.full, body.kind);
   try {
-    return await checks.checkIssue(body.issueKey, { force: body.force, actor: body.actor });
+    const done = await checks.checkIssue(body.issueKey, { force: body.force, actor: body.actor });
+    await clearFailure(body.issueKey).catch(() => {});
+    return done;
   } catch (e) {
     if (!e.quota) {
       await noteFailure(body.issueKey, e.message).catch(() => {});
@@ -290,6 +306,9 @@ export async function findPromisesAction(payload) {
     total: hits.length,
   };
 }
+
+// The promises as they are now, for a coding agent: an AGENTS.md written once goes stale when a promise changes.
+export const agentInstructionsAction = async () => ({ instructions: agentsFile(await listClaims()) });
 
 export const openDecisionsAction = async () => ({ open_decisions: await register.openDecisions() });
 

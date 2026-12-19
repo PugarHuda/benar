@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gateDecision, doneRecently, gateVerdict as verdictOf, gateOutcome, dueForReview, ownerMustDecide, REVIEW_DAYS, parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig, appAuthor, regoPolicy, commentBody, tlsNumber, agentsFile, waived } from './check.js';
+import { gateDecision, doneRecently, gateVerdict as verdictOf, gateOutcome, dueForReview, ownerMustDecide, REVIEW_DAYS, parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig, appAuthor, regoPolicy, commentBody, tlsNumber, agentsFile, waived, promiseRecord, vendorPattern } from './check.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
 import { CONTEXT_CASES } from './bench-context.js';
@@ -392,13 +392,17 @@ test('the policy export carries only promises with limits, and its patterns are 
     { id: 'C', source: 'Sec', text: 'TLS 1.2+.', minTls: '1.2', vendors: ['AWS'] },
   ];
   const rego = regoPolicy(claims, '2027-01-01T00:00:00Z');
-  const promises = JSON.parse(rego.slice(rego.indexOf('promises := ') + 12, rego.indexOf('\n\ndeny')));
+  const promises = JSON.parse(rego.slice(rego.indexOf('promises := ') + 12, rego.indexOf('\n\nplaces')));
   assert.deepEqual(promises.map((p) => p.source), ['DPA §4', 'Sec']);
   assert.deepEqual(promises[1], { source: 'Sec', text: 'TLS 1.2+.', regions: [], vendors: ['aws'], min_tls: 1.2 });
   const pattern = JSON.parse(rego.match(/region_pattern := (.*)/)[1]).replace('(?i)', '');
   assert.deepEqual('provider "aws" { region = "us-east-1" }'.match(new RegExp(pattern, 'gi')), ['us-east-1']);
   assert.match(rego, /^package benar$/m);
-  assert.equal((rego.match(/^deny contains msg if/gm) || []).length, 3);
+  assert.equal((rego.match(/^deny contains msg if/gm) || []).length, 4);
+  const places = JSON.parse(rego.slice(rego.indexOf('places := ') + 10, rego.indexOf('\n\n', rego.indexOf('places := '))));
+  const frankfurt = places.find((p) => p.ids.includes('eu-central-1'));
+  assert.ok(new RegExp(frankfurt.pattern.replace('(?i)', ''), 'i').test('bucket in Frankfurt'));
+  assert.match(JSON.parse(rego.match(/vendor_pattern := (.*)/)[1]), /\|AWS\)/);
 });
 
 test('TLS floors are read from cloud policy names as well as from prose', () => {
@@ -421,11 +425,23 @@ test('AGENTS.md lists every promise on one line, the limits and how to check a p
   assert.equal((md.match(/^## /gm) || []).length, 3);
 });
 
+test('vendors named in a promise are watched by the rules', () => {
+  const claims = [{ id: 'V', text: 'Only approved subprocessors.', vendors: ['Mailgun', 'Acme Mail'] }, { id: 'W', text: 'Mail stays with Mailgun.', vendors: ['Mailgun'] }];
+  assert.ok(vendorPattern(claims).test('send it with Acme Mail'));
+  const notes = applyRules([], claims, 'Send receipts through Acme Mail instead');
+  assert.deepEqual(notes.map((n) => [n.claimId, n.rule]), [['W', ['Acme Mail']]]);
+});
+
+test('a promise record counts each work item once, by decision', () => {
+  const s = (key, type) => ({ issueKey: key, findings: [{ claimId: 'A', ...(type ? { decision: { type } } : {}) }, { claimId: 'B' }] });
+  assert.deepEqual(promiseRecord('A', [s('K-1', 'not_affected'), s('K-2', 'redesign'), s('K-3'), { issueKey: 'K-4', findings: [] }]), { touched: 3, waived: 1, redesigned: 1, notified: 0, revised: 0 });
+});
+
 test('a promise waived on 3 of the last 10 work items that touched it is flagged', () => {
   const st = (i, type) => ({ checkedAt: `2026-12-${String(i).padStart(2, '0')}`, findings: [{ claimId: 'A', ...(type ? { decision: { type, at: `2026-12-${String(i).padStart(2, '0')}` } } : {}) }] });
   const two = [st(1, 'not_affected'), st(2, 'not_affected'), st(3), st(4, 'redesign')];
   assert.equal(waived('A', two), null);
-  assert.deepEqual(waived('A', [...two, st(5, 'not_affected')]), { waived: 3, of: 5 });
+  assert.deepEqual(waived('A', [...two, st(5, 'not_affected')].map((x, i) => ({ ...x, issueKey: `K-${i}` }))), { waived: 3, of: 5, lastKey: 'K-4' });
   const old = [st(1, 'not_affected'), st(2, 'not_affected'), st(3, 'not_affected'), ...Array.from({ length: 10 }, (_, i) => st(10 + i))];
   assert.equal(waived('A', old), null);
 });

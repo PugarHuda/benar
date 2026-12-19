@@ -284,22 +284,26 @@ export const tlsNumber = (t) => {
 };
 // ponytail: a fixed list of common vendors, without names that are also everyday words (Segment, Linear, Notion)
 const VENDORS = 'Airtable,Algolia,Amplitude,Anthropic,Auth0,Braze,BrowserStack,Bugsnag,Cloudflare,CloudFront,Datadog,DocuSign,Dropbox,Elastic Cloud,Fastly,Firebase,Freshdesk,FullStory,Gemini,Google Analytics,Heap Analytics,Honeycomb,Hotjar,HubSpot,Intercom,LaunchDarkly,LogRocket,Mailchimp,Mailgun,Mixpanel,New Relic,Okta,OpenAI,PagerDuty,Pendo,Postmark,PostHog,Rollbar,Salesforce,SendGrid,Sentry,Slack,Snowflake,Splunk,Stripe,Supabase,Twilio,Typeform,Zapier,Zendesk'.split(',');
-const VENDOR = new RegExp(`\\b(?:${VENDORS.join('|')})\\b`, 'g');
-const vendorsIn = (text) => [...new Set(String(text || '').match(VENDOR) || [])];
+// Vendors named in any promise are watched too: a promise that approves Mailgun teaches the rules that Mailgun is a vendor.
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export const vendorPattern = (claims = []) => new RegExp(`\\b(?:${[...new Set([...VENDORS, ...claims.flatMap((c) => c.vendors || []).map((v) => String(v).trim()).filter((v) => v.length > 1)])].map(esc).join('|')})\\b`, 'g');
+const VENDOR = vendorPattern();
+const vendorsIn = (text, re = VENDOR) => [...new Set(String(text || '').match(re) || [])];
 
 // What a promise can state as a plain limit. A limit that names something specific can speak up on its own;
 // a number of days is too common in ordinary work items, so it only backs up a finding of the model.
 const LIMITS = [
   { on: (c) => c.regions?.length, hits: (c, t) => regionMentions(t).filter((r) => !r.ids.some((id) => c.regions.includes(id))).map((r) => r.said), allows: (c) => c.regions.join(', ') },
-  { on: (c) => c.vendors?.length, hits: (c, t) => vendorsIn(t).filter((v) => !c.vendors.some((x) => x.toLowerCase() === v.toLowerCase())), allows: (c) => c.vendors.join(', ') },
+  { on: (c) => c.vendors?.length, hits: (c, t, ctx) => vendorsIn(t, ctx?.vendor).filter((v) => !c.vendors.some((x) => x.toLowerCase() === v.toLowerCase())), allows: (c) => c.vendors.join(', ') },
   { on: (c) => c.minTls, hits: (c, t) => tlsIn(t).filter((v) => tlsNumber(v) < Number(c.minTls)), allows: (c) => `TLS ${c.minTls} or higher` },
   { on: (c) => c.maxDays, hits: (c, t) => daysIn(t).filter((d) => d.days > c.maxDays).map((d) => d.text), onlyConfirms: true },
 ];
-const limitHits = (claim, text) => LIMITS.filter((l) => l.on(claim)).map((l) => ({ l, hits: [...new Set(l.hits(claim, text))] })).filter((x) => x.hits.length);
+const limitHits = (claim, text, ctx) => LIMITS.filter((l) => l.on(claim)).map((l) => ({ l, hits: [...new Set(l.hits(claim, text, ctx))] })).filter((x) => x.hits.length);
 
 // The same limits as a policy for OPA or Conftest, so a Terraform plan, Kubernetes manifest or config file in a pull
 // request is held to the promise as well: no server needed, the team runs it in its own CI. It reads every string in the
-// input, as the rules above read a work item. Region ids are matched exactly; places (Frankfurt) are left to Benar.
+// input, as the rules above read a work item. Region ids are matched exactly; a place (Frankfurt) passes when any region
+// of any cloud there is allowed, as in the Jira rule.
 export function regoPolicy(claims, at = new Date().toISOString()) {
   const promises = claims.filter((c) => c.regions?.length || c.vendors?.length || c.minTls).map((c) => ({
     source: `${c.source} ${c.section || ''}`.trim(), text: c.text, regions: c.regions || [], vendors: (c.vendors || []).map((v) => v.toLowerCase()), min_tls: Number(c.minTls) || 0,
@@ -314,11 +318,13 @@ import rego.v1
 
 region_pattern := ${q(REGION)}
 
-vendor_pattern := ${q(VENDOR)}
+vendor_pattern := ${q(vendorPattern(claims))}
 
 tls_pattern := ${q(TLS)}
 
 promises := ${JSON.stringify(promises, null, '\t')}
+
+places := ${JSON.stringify(PLACES.map(([re, ids]) => ({ pattern: `(?i)${re.source}`, ids })), null, '\t')}
 
 deny contains msg if {
 	some p in promises
@@ -348,6 +354,22 @@ deny contains msg if {
 	some found in regex.find_n(tls_pattern, value, -1)
 	tls_version(found) < p.min_tls
 	msg := sprintf("%s: %s at %s is below TLS %v. Promise: %s", [p.source, found, json.marshal(path), p.min_tls, p.text])
+}
+
+deny contains msg if {
+	some p in promises
+	count(p.regions) > 0
+	walk(input, [path, value])
+	is_string(value)
+	some place in places
+	regex.match(place.pattern, value)
+	not allowed_place(place.ids, p.regions)
+	msg := sprintf("%s: %s at %s is not an allowed region (it is %s; allowed: %s). Promise: %s", [p.source, regex.find_n(place.pattern, value, 1)[0], json.marshal(path), concat(", ", place.ids), concat(", ", p.regions), p.text])
+}
+
+allowed_place(ids, regions) if {
+	some id in ids
+	id in regions
 }
 
 # The lowest version a name allows, read as Benar reads it: TLS13-1-2 is a 1.2 floor, a 4-digit group is a year.
@@ -390,7 +412,7 @@ export function agentsFile(claims, at = new Date().toISOString()) {
     '',
     '## Before you plan a change',
     '',
-    `1. Check the plan with the Benar MCP tool \`check-planned-change\` (server ${MCP_URL}; a site admin turns on its tools) or ask the Benar agent in Rovo.`,
+    `1. This file is a snapshot. For the promises as they are now, call the Benar MCP tool \`get-agent-instructions\` (server ${MCP_URL}; a site admin turns on its tools). Then check the plan with \`check-planned-change\`, or ask the Benar agent in Rovo.`,
     '2. If it conflicts with a promise, do not work around it. Change the plan, or stop and name the promise in the work item so its owner can decide.',
     '3. Quote the receipt id of the check in the pull request.',
     ...(limits.length ? ['', '## Limits', '', ...limits] : []),
@@ -406,8 +428,9 @@ export function agentsFile(claims, at = new Date().toISOString()) {
 // note that does not block: naming a region is not proof that customer data goes there.
 export function applyRules(findings, claims, changeText) {
   const out = findings.map((f) => ({ ...f }));
+  const ctx = { vendor: vendorPattern(claims) };
   for (const claim of claims) {
-    const found = limitHits(claim, changeText);
+    const found = limitHits(claim, changeText, ctx);
     const f = out.find((x) => x.claimId === claim.id);
     if (f && found.length) f.rule = found.flatMap((x) => x.hits);
     const loud = found.filter((x) => !x.l.onlyConfirms);
@@ -556,10 +579,17 @@ export function claimStanding(claimId, states) {
 // 3 "not affected" among the last 10 work items that touched it, finished work included.
 export const WAIVE_ALERT = { last: 10, min: 3 };
 export function waived(claimId, states) {
-  const seen = states.flatMap((s) => s.findings.filter((f) => f.claimId === claimId).map((f) => ({ at: f.decision?.at || s.checkedAt || '', waived: f.decision?.type === 'not_affected' })))
+  const seen = states.flatMap((s) => s.findings.filter((f) => f.claimId === claimId).map((f) => ({ at: f.decision?.at || s.checkedAt || '', waived: f.decision?.type === 'not_affected', key: s.issueKey })))
     .sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, WAIVE_ALERT.last);
   const n = seen.filter((x) => x.waived).length;
-  return n >= WAIVE_ALERT.min ? { waived: n, of: seen.length } : null;
+  return n >= WAIVE_ALERT.min ? { waived: n, of: seen.length, lastKey: seen.find((x) => x.waived).key } : null;
+}
+
+// What work has done to a promise so far, every work item counted once: the evidence behind a decision to revise it.
+export function promiseRecord(claimId, states) {
+  const fs = states.map((s) => s.findings.find((f) => f.claimId === claimId)).filter(Boolean);
+  const n = (type) => fs.filter((f) => f.decision?.type === type).length;
+  return { touched: fs.length, waived: n('not_affected'), redesigned: n('redesign'), notified: n('notify'), revised: n('revise') };
 }
 
 export function standing(claims, states) {
