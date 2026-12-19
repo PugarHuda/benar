@@ -24,9 +24,9 @@ If Benar says it has used up its AI allowance for this hour: Forge gives free ap
 
    `https://mcp.atlassian.com/forge/11b59eba-5b6c-41e2-a931-9ca3da5fb665`
 
-   Ask it to call `check-planned-change` with *"Move application logs to the us-east-1 bucket"*. The answer includes a receipt id. A reviewer can later call `get-check-receipt` with that id, and the pull request text, to prove the change was checked and has not changed since. For coding agents there is a ready-made skill: [`skills/benar/SKILL.md`](https://github.com/PugarHuda/benar/blob/main/skills/benar/SKILL.md).
+   Ask it to call `check-planned-change` with *"Move application logs to the us-east-1 bucket"*. The answer includes a receipt id. A reviewer can later call `get-check-receipt` with that id, and the pull request text, to prove the change was checked and has not changed since. For coding agents there is a ready-made skill: [`skills/benar/SKILL.md`](https://github.com/PugarHuda/benar/blob/main/skills/benar/SKILL.md), and `get-agent-instructions` returns every promise and its limits as AGENTS.md text, as they are now.
 
-   Troubleshooting: we tested this on 18 December on a site without Rovo, where all six tools worked over streamable HTTP. The `mcp-remote` proxy (0.x) signed in but then failed with "Protocol or method header mismatch"; use a client that connects to the address directly. If a tool answers "User consent required", use Benar once in Rovo chat (step 5) and try again: a bug Atlassian has confirmed.
+   Troubleshooting: we tested this on 18 December on a site without Rovo, where all six tools of that day worked over streamable HTTP (`get-agent-instructions` was added on 20 December). The `mcp-remote` proxy (0.x) signed in but then failed with "Protocol or method header mismatch"; use a client that connects to the address directly. If a tool answers "User consent required", use Benar once in Rovo chat (step 5) and try again: a bug Atlassian has confirmed.
 
 The **Accuracy** tab shows the recorded benchmark (116 planned changes with known answers, 20 of them written by a separate agent that never saw Benar's code: all 58 risky ones caught, none of the 58 harmless ones held up) and lets you try 12 random cases live, once an hour per site, since every site shares one hourly AI allowance.
 
