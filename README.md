@@ -75,6 +75,8 @@ Forge gives an app that is not a paid Marketplace app $1 of model use per hour, 
 - **The hourly AI allowance is shared** by every site and, it seems, by the development and production environments. A busy hour delays new checks; it never lets work through unchecked.
 - **Safe versions are drafts.** In the last run, reviewers judged the goal dropped in 3 of 57 suggestions labelled "partly kept". The check for invented facts ("already listed", "has been approved") is a phrase list and misses other wording.
 - **Rovo** was tested on the development site only; the production test sites had no Rovo.
+- **The pull request policy** is generated and covered by tests, but it has not been run with OPA or Conftest yet.
+- **Naming the app or agent** behind a conflicting comment is covered by tests only: on the test site, Automation rules commented as their owner, so no live app-account comment was produced.
 - **Promises must be written down.** Benar checks work against promises it has on record; an unwritten promise, or one only in an email, is invisible to it.
 - **Scale.** Storage lists every tracked work item for the Benar page, which suits hundreds of open work items, not tens of thousands.
 
