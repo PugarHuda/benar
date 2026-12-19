@@ -16,7 +16,9 @@ const STANDING = {
 // How open work changes with the new wording: which items become safe, which start to conflict.
 function Preview({ result, busy, onSave, onCancel, isNew, signers = [] }) {
   const hits = (v) => v === 'breaks' || v === 'at_risk';
-  const rows = result.rows || [];
+  const all = result.rows || [];
+  const rows = all.filter((r) => !r.done);
+  const already = all.filter((r) => r.done && hits(r.after?.verdict));
   const safe = rows.filter((r) => hits(r.before) && !hits(r.after?.verdict));
   const broken = rows.filter((r) => !hits(r.before) && hits(r.after?.verdict));
   const same = rows.filter((r) => hits(r.before) && hits(r.after?.verdict));
@@ -41,7 +43,13 @@ function Preview({ result, busy, onSave, onCancel, isNew, signers = [] }) {
       {list('become safe', 'success', safe)}
       {list('start to conflict', 'removed', broken)}
       {list('still conflict', 'moved', same)}
-      <Text color="color.text.subtle">{`Tried on ${rows.length} open work items. ${rows.length - safe.length - broken.length - same.length} are not affected either way.`}</Text>
+      {already.length ? (
+        <SectionMessage appearance="warning" title={`${already.length} finished in the last 30 days ${already.length === 1 ? 'conflicts' : 'conflict'} with it`}>
+          <Text>This promise may be untrue already. Look at these before you sign or save it.</Text>
+        </SectionMessage>
+      ) : null}
+      {list('finished, conflict already', 'removed', already)}
+      <Text color="color.text.subtle">{`Tried on ${rows.length} open work items${all.length > rows.length ? ` and ${all.length - rows.length} finished in the last 30 days` : ''}. ${rows.length - safe.length - broken.length - same.length} open ones are not affected either way.`}</Text>
       <Inline><ButtonGroup>
         <Button appearance="primary" isDisabled={busy} onClick={onSave}>{isNew ? 'Add this promise' : 'Save this wording'}</Button>
         <Button appearance="subtle" onClick={onCancel}>{isNew ? 'Do not add it' : 'Keep the old wording'}</Button>
@@ -75,7 +83,7 @@ function EditPromise({ claim, close, reload, customers = [] }) {
   const { preview, start } = usePreview();
   const { busy, act, errorBox } = useAct();
   const set = (k) => (e) => setDraft((d) => ({ ...d, [k]: e.target.value }));
-  const payload = () => ({ id: claim.id, text: draft.text, source: draft.source, section: draft.section, topic: draft.topic, owner: draft.owner,
+  const payload = () => ({ id: claim.id, text: draft.text, source: draft.source, section: draft.section, topic: draft.topic, owner: draft.owner, enforce: draft.enforce || null,
     regions: commas(draft.regions), vendors: commas(draft.vendors), maxDays: draft.maxDays.trim() || 0, minTls: draft.minTls.trim(), until: draft.until, examples: { hold: lines(draft.hold), pass: lines(draft.pass) },
   });
   const reworded = draft.text.trim() !== claim.text;
@@ -112,9 +120,19 @@ function EditPromise({ claim, close, reload, customers = [] }) {
           name="owner"
           label="Owner"
           defaultValue={claim.owner || undefined}
-          description="The owner follows every work item that threatens this promise. Only the owner or a Jira admin can mark it as not affected or have it revised."
+          description="The owner follows every work item that threatens this promise. Anyone can ask to mark it as not affected or to revise it; the owner or a Jira admin approves."
           onChange={(u) => setDraft((d) => ({ ...d, owner: u?.id || '' }))}
         />
+        <Stack>
+          <Label labelFor="edit-enforce">When work would break it</Label>
+          <Select
+            inputId="edit-enforce"
+            defaultValue={draft.enforce === 'warn' ? { label: 'Warn only: let the work through and record it', value: 'warn' } : { label: 'Hold the work (the gate refuses it)', value: '' }}
+            options={[{ label: 'Hold the work (the gate refuses it)', value: '' }, { label: 'Warn only: let the work through and record it', value: 'warn' }]}
+            onChange={(o) => setDraft((d) => ({ ...d, enforce: o?.value || '' }))}
+          />
+          <Text size="small" color="color.text.subtle">Warn only suits a new promise: findings still appear and need a decision, but the workflow gate lets the work through and the audit trail records it. Switch to hold once its findings look right.</Text>
+        </Stack>
         {preview?.status === 'done' ? <Preview result={preview} busy={busy} onCancel={close} onSave={saveWording} signers={reworded ? customers.filter((c) => (c.documents || []).includes(claim.source) && !c.terms?.[claim.id]?.exempt) : []} /> : null}
         {preview?.status === 'running' ? <Inline space="space.100" alignBlock="center"><Spinner size="small" /><Text>Trying the new wording on all open work…</Text></Inline> : null}
         {!preview ? (
@@ -227,6 +245,7 @@ export function Promises({ data, reload }) {
               <Stack space="space.050">
                 <Lozenge appearance={STANDING[c.standing].appearance}>{STANDING[c.standing].label}</Lozenge>
                 {c.status === 'revising' ? <Lozenge appearance="moved">Being revised</Lozenge> : null}
+                {c.enforce === 'warn' ? <Lozenge appearance="new">Gate: warn only</Lozenge> : null}
                 {c.drifted ? <Lozenge appearance="moved">No longer on its page</Lozenge> : null}
                 {c.until ? <Text size="small" color="color.text.subtle">{`Ends ${c.until}`}</Text> : null}
                 {c.touched && Date.now() - new Date(c.touched).getTime() < 90 * 86400000

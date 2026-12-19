@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gateOutcome, dueForReview, ownerMustDecide, REVIEW_DAYS, parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig } from './check.js';
+import { gateDecision, doneRecently, gateVerdict as verdictOf, gateOutcome, dueForReview, ownerMustDecide, REVIEW_DAYS, parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig } from './check.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
 import { CONTEXT_CASES } from './bench-context.js';
@@ -348,4 +348,30 @@ test('only the promise owner (or an admin) waves a finding through or revises th
   assert.equal(ownerMustDecide(claim, 'author-2', 'redesign'), false);
   assert.equal(ownerMustDecide(claim, 'owner-1', 'not_affected'), false);
   assert.equal(ownerMustDecide({}, 'author-2', 'not_affected'), false);
+});
+
+test('the gate names the promise it holds work for', () => {
+  const claims = [{ id: 'A', source: 'DPA', section: '§4.2', text: 'Customer data stays in the EU.' }, { id: 'B', source: 'MSA', section: '§2', text: 'Uptime is 99.9%.' }];
+  const state = { hash: 'h', findings: [{ claimId: 'A', verdict: 'breaks' }, { claimId: 'B', verdict: 'at_risk' }] };
+  const v = verdictOf(state, 'h', new Date(), claims);
+  assert.equal(v.result, false);
+  assert.match(v.errorMessage, /DPA §4\.2: "Customer data stays in the EU\." and 1 more/);
+});
+
+test('a promise enforced as a warning never holds work on its own', () => {
+  const claims = [{ id: 'A', source: 'DPA', text: 'a', enforce: 'warn' }, { id: 'B', source: 'MSA', text: 'b' }];
+  const only = { hash: 'h', findings: [{ claimId: 'A', verdict: 'breaks' }] };
+  const both = { hash: 'h', findings: [{ claimId: 'A', verdict: 'breaks' }, { claimId: 'B', verdict: 'breaks' }] };
+  assert.equal(gateDecision(only, 'h', claims).result, true);
+  assert.match(gateDecision(only, 'h', claims).warned, /untrue/);
+  assert.equal(gateDecision(both, 'h', claims).result, false); // the other promise still holds it
+  assert.equal(gateDecision(only, 'edited', claims).result, false); // an unchecked edit holds whatever the promise
+  assert.equal(gateDecision(both, 'h', claims, 'warn').result, true); // site-wide warn mode lets everything through
+});
+
+test('finished work counts for a new promise only when it finished recently', () => {
+  const now = Date.parse('2027-01-31T00:00:00Z');
+  assert.equal(doneRecently({ done: true, doneAt: '2027-01-10T00:00:00Z' }, now), true);
+  assert.equal(doneRecently({ done: true, doneAt: '2026-12-01T00:00:00Z' }, now), false);
+  assert.equal(doneRecently({ done: false, doneAt: '2027-01-10T00:00:00Z' }, now), false);
 });

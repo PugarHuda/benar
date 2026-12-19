@@ -2,7 +2,7 @@
 import { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { chat } from '@forge/llm';
-import { MODEL, statedAsDone, buildMessages, parseReply, FINDINGS_SCHEMA, EDITS_SCHEMA, verifyFindings, exposure, isOpen, isHeld, isLive, applyRules, applyEdits, strongest, raisedInComments, adfToText, norm, shipping, addDays, impact, keywordBaseline, gateVerdict, gateOutcome, dueForReview, ownerMustDecide, REVIEW_DAYS, clearedByEdit, rollout, rolloutWithoutNames } from './check.js';
+import { MODEL, statedAsDone, buildMessages, parseReply, FINDINGS_SCHEMA, EDITS_SCHEMA, verifyFindings, exposure, isOpen, isHeld, isLive, applyRules, applyEdits, strongest, raisedInComments, adfToText, norm, shipping, addDays, impact, keywordBaseline, gateVerdict, gateOutcome, gateDecision, doneRecently, dueForReview, ownerMustDecide, REVIEW_DAYS, clearedByEdit, rollout, rolloutWithoutNames } from './check.js';
 import {
   isGenerated, DAILY_CHECK_LIMIT, listClaims, listCustomers, listStates, getState, putState, claimsVersion, bumpClaimsVersion, textHash,
   useCheckBudget, audit, jira, isAdmin, fetchIssues, readIssue, readComments, readContext, planTalk, markPending, setIssueProperty, createLinkedTask, para, newId,
@@ -73,7 +73,8 @@ function carryOver(findings, prev, hash, claims, text) {
     // Words from a comment must be exactly the ones decided on; part of them could be a new comment saying something else.
     const seen = (q) => norm(text).includes(norm(q)) || [old?.changeQuote, ...(old?.also || [])].some((t) => norm(t) === norm(q));
     const sameEvidence = f.ruleOnly || !f.quotesVerified || [f.changeQuote, ...(f.also || [])].every(seen);
-    return { ...f, since: old?.since || new Date().toISOString(), ...(d && d.hash === hash && d.claimText === wording.get(f.claimId) && sameEvidence ? { decision: d } : {}) };
+    const keep = (x) => x && x.hash === hash && x.claimText === wording.get(f.claimId) && sameEvidence;
+    return { ...f, since: old?.since || new Date().toISOString(), ...(keep(d) ? { decision: d } : {}), ...(keep(old?.request) ? { request: old.request } : {}) };
   });
 }
 
@@ -177,24 +178,23 @@ async function postComment(issueKey, text, mention = []) {
 }
 
 // The workflow validator. It reads Benar's own record and the work item's text as they are now.
-async function gateCheck(issueKey) {
+async function gateCheck(issueKey, mode) {
   if (await isGenerated(issueKey)) return { result: true };
-  const [state, queued] = await Promise.all([getState(issueKey), kvs.get(`queued:${issueKey}`)]);
+  const [state, queued, claims] = await Promise.all([getState(issueKey), kvs.get(`queued:${issueKey}`), listClaims()]);
   // No record at all: the work item predates Benar. Queued but not checked yet: it waits, like any unchecked edit.
-  if (!state) return queued ? gateVerdict({ hash: null, findings: [] }, null) : { result: true };
-  return gateVerdict(state, textHash((await readIssue(issueKey)).text));
+  if (!state) return queued ? gateOutcome(gateVerdict({ hash: null, findings: [] }, null), mode) : { result: true };
+  return gateDecision(state, textHash((await readIssue(issueKey)).text), claims, mode);
 }
 
 export async function gate(issueKey) {
   const mode = await kvs.get('gate:mode');
-  let verdict;
+  let out;
   try {
-    verdict = await gateCheck(issueKey);
+    out = await gateCheck(issueKey, mode);
   } catch (e) {
     if (mode !== 'warn') throw e; // holding work fails closed; watching it does not
-    verdict = { result: false, errorMessage: `Benar: could not check this work item (${e.message}).` };
+    out = { result: true, warned: `could not check this work item (${e.message}).` };
   }
-  const out = gateOutcome(verdict, mode);
   if (out.warned) await audit({ actor: 'Benar', action: 'Gate in warn mode: let through', issueKey, detail: `Would have held it: ${out.warned}` });
   return { result: out.result, ...(out.errorMessage ? { errorMessage: out.errorMessage } : {}) };
 }
@@ -245,7 +245,7 @@ async function generatedView(issueKey, saved) {
 export async function issueView(issueKey) {
   const generated = await kvs.get(`generated:${issueKey}`);
   if (generated) return generatedView(issueKey, generated.parent);
-  const [state, claims, customers, issue] = await Promise.all([getState(issueKey), listClaims(), listCustomers(), readIssue(issueKey)]);
+  const [state, claims, customers, issue, undo] = await Promise.all([getState(issueKey), listClaims(), listCustomers(), readIssue(issueKey), kvs.get(`undo:${issueKey}`)]);
   // Never checked, or edited since: the old findings are about a text that is gone.
   if (!state || (state.hash && state.hash !== textHash(issue.text))) return { issueKey, pending: true, claimCount: claims.length };
   const { findings, total, affected } = withExposure(state.findings, claims, customers);
@@ -258,6 +258,7 @@ export async function issueView(issueKey) {
     shipping: shipping(state.findings),
     rollout: rolloutWithoutNames(rollout(state.findings, claims, customers)),
     claimCount: claims.length,
+    canUndo: Boolean(undo && undo.hash === state.hash),
   };
 }
 
@@ -268,7 +269,7 @@ const DECISIONS = {
   not_affected: 'Not affected',
 };
 
-export async function decide(issueKey, claimId, type, note, accountId) {
+export async function decide(issueKey, claimId, type, note, accountId, askedBy) {
   if (!DECISIONS[type]) throw new Error('Unknown decision');
   if (type === 'not_affected' && !String(note || '').trim()) throw new Error('Say why the promise is not affected.');
   const { state, issue } = await freshState(issueKey);
@@ -278,12 +279,17 @@ export async function decide(issueKey, claimId, type, note, accountId) {
   const claim = claims.find((c) => c.id === claimId);
   if (!claim) throw new Error('This promise was removed; re-run the check.');
   // Waving a finding through or changing the promise is the owner's call, not the author's.
+  const at = new Date().toISOString();
+  // Anyone may ask; the owner (or a Jira admin) decides. Until then the finding stays open and the work waits.
   if (ownerMustDecide(claim, accountId, type) && !(await isAdmin())) {
-    throw new Error('This promise has an owner. Only the owner or a Jira admin can record this decision.');
+    f.request = { type, label: DECISIONS[type], note: String(note || '').slice(0, 2000), by: accountId, at, hash: state.hash, claimText: claim.text };
+    await saveDecisionState(state);
+    await audit({ actor: accountId, action: `Asked the promise owner: ${DECISIONS[type]}`, issueKey, promise: claim.text, source: `${claim.source} ${claim.section}`.trim(), detail: f.request.note, evidence: `"${f.changeQuote}"` });
+    await postComment(issueKey, `Benar: "${DECISIONS[type]}" on ${claim.source} ${claim.section || ''} waits for the promise owner. Open the Benar panel to approve or decline it.`.replace(/ +/g, ' '), [claim.owner]);
+    return issueView(issueKey);
   }
   const exp = exposure([claimId], claims, customers);
-  const at = new Date().toISOString();
-  const decision = { type, label: DECISIONS[type], note: String(note || '').slice(0, 2000), by: accountId, at, hash: state.hash, claimText: claim.text, ...(type === 'not_affected' ? { signed: exp.count } : {}) };
+  const decision = { type, label: DECISIONS[type], note: String(note || '').slice(0, 2000), by: accountId, at, hash: state.hash, claimText: claim.text, ...(askedBy ? { askedBy } : {}), ...(type === 'not_affected' ? { signed: exp.count } : {}) };
   if (type === 'notify') {
     decision.noticeDays = exp.noticeDays;
     const plan = rollout([{ claimId, decision: { type: 'notify' } }], claims, customers);
@@ -306,8 +312,25 @@ export async function decide(issueKey, claimId, type, note, accountId) {
     await kvs.set(`claim:${claim.id}`, { ...claim, status: 'revising' });
   }
   f.decision = decision;
+  delete f.request;
   await saveDecisionState(state);
   await audit({ actor: accountId, action: `Decided: ${DECISIONS[type]}`, issueKey, promise: claim.text, source: `${claim.source} ${claim.section}`.trim(), detail: [decision.note, decision.taskKey && `Task ${decision.taskKey}`].filter(Boolean).join(' · '), evidence: `"${f.changeQuote}"` });
+  return issueView(issueKey);
+}
+
+// The promise owner answers a request. Approving records the decision as the owner's, with who asked for it.
+export async function answerRequest(issueKey, claimId, approve, accountId) {
+  const { state } = await freshState(issueKey);
+  const f = state.findings.find((x) => x.claimId === claimId);
+  const r = f?.request;
+  if (!r) throw new Error('Nothing here waits for the owner any more. Reload the panel.');
+  const claim = (await listClaims()).find((c) => c.id === claimId);
+  if (claim?.owner && claim.owner !== accountId && !(await isAdmin())) throw new Error('Only the owner of this promise or a Jira admin can answer.');
+  if (approve) return decide(issueKey, claimId, r.type, r.note, accountId, r.by);
+  delete f.request;
+  await saveDecisionState(state);
+  await audit({ actor: accountId, action: `Declined: ${r.label}`, issueKey, promise: claim?.text, detail: r.note, evidence: `"${f.changeQuote}"` });
+  await postComment(issueKey, `Benar: the promise owner declined "${r.label}". The finding is still open.`, [r.by]);
   return issueView(issueKey);
 }
 
@@ -386,9 +409,21 @@ export async function applySuggestion(issueKey, accountId) {
   if (!s || s.hash !== textHash(issue.text)) throw new Error('This work item changed since the suggestion. Ask for a new one.');
   await markPending(issueKey);
   await kvs.set(`verified:${issueKey}`, s.verified, { ttl: { value: 1, unit: 'DAYS' } });
+  const before = await jira(route`/rest/api/3/issue/${issueKey}?fields=summary,description`, {}, 'user');
   await jira(route`/rest/api/3/issue/${issueKey}`, { method: 'PUT', body: JSON.stringify({ fields: { summary: s.summary, ...(s.description ? { description: s.description } : {}) } }) }, 'user');
   await kvs.delete(`suggest:${issueKey}`);
+  // Undo stays possible while the text is exactly what was applied.
+  await kvs.set(`undo:${issueKey}`, { hash: s.verified.hash, summary: before.fields.summary, description: before.fields.description || null }, { ttl: { value: 7, unit: 'DAYS' } });
   await audit({ actor: accountId, action: 'Applied a safe version', issueKey, evidence: s.edits.map((e) => `"${e.find}" → "${e.replace}"`).join(' | ') });
+}
+
+export async function undoSuggestion(issueKey, accountId) {
+  const [u, issue] = await Promise.all([kvs.get(`undo:${issueKey}`), readIssue(issueKey)]);
+  if (!u || u.hash !== textHash(issue.text)) throw new Error('The work item changed since the safe version was applied, so it cannot be undone here. Its history has the earlier text.');
+  await markPending(issueKey);
+  await jira(route`/rest/api/3/issue/${issueKey}`, { method: 'PUT', body: JSON.stringify({ fields: { summary: u.summary, description: u.description } }) }, 'user');
+  await kvs.delete(`undo:${issueKey}`);
+  await audit({ actor: accountId, action: 'Undid a safe version', issueKey });
 }
 
 // The notify task moved. Done means the notice went out, which starts the clock; reopening it stops the clock.
@@ -470,8 +505,13 @@ async function openStates(max, claimId) {
   const touches = (s) => Number(s.findings.some((f) => f.claimId === claimId));
   const states = (await listStates()).filter((s) => s.hash);
   const issues = await fetchIssues(states.map((s) => s.issueKey), 'app');
-  return states.filter((s) => isLive(s, issues.get(s.issueKey))).sort((a, b) => touches(b) - touches(a) || b.checkedAt.localeCompare(a.checkedAt)).slice(0, max);
+  const live = states.filter((s) => isLive(s, issues.get(s.issueKey))).sort((a, b) => touches(b) - touches(a) || b.checkedAt.localeCompare(a.checkedAt)).slice(0, max);
+  // ponytail: finished work is read too, newest first and at most DONE_MAX, so a promise can be seen to be untrue already
+  const done = states.filter((s) => !isLive(s, issues.get(s.issueKey)) && doneRecently(issues.get(s.issueKey)))
+    .sort((a, b) => issues.get(b.issueKey).doneAt.localeCompare(issues.get(a.issueKey).doneAt)).slice(0, DONE_MAX).map((s) => ({ ...s, finished: true }));
+  return [...live, ...done];
 }
+const DONE_MAX = 20;
 
 const PREVIEW_MAX = 150; // ponytail: work this promise already touches first, then the most recently checked; half a day's check limit
 
@@ -501,7 +541,7 @@ export async function runPreview(id) {
       if (textHash(issue.text) !== s.hash) return; // edited; its own check is on the way
       if (!(await useCheckBudget())) { stopped = 'Daily check limit reached before all work items were tried.'; return; }
       const [after] = (await judgePlan(issue.text, await readTalk(s.issueKey, s.textAt || s.checkedAt), [job.claim])).findings;
-      rows.push({ issueKey: s.issueKey, summary: s.summary, hash: s.hash, before: s.findings.find((f) => f.claimId === job.claim.id)?.verdict || null, after: after || null });
+      rows.push({ issueKey: s.issueKey, summary: s.summary, hash: s.hash, done: Boolean(s.finished), before: s.findings.find((f) => f.claimId === job.claim.id)?.verdict || null, after: after || null });
     } catch (e) {
       stopped = e.message;
     }
@@ -526,6 +566,7 @@ export async function applyPreview(id, actor) {
   const version = await claimsVersion();
   const claims = await listClaims();
   for (const row of job.rows) {
+    if (row.done) continue; // finished work is shown, never held again by a new wording
     const state = await getState(row.issueKey);
     if (!state || state.hash !== row.hash) continue;
     const merged = [...state.findings.filter((f) => f.claimId !== job.claim.id), ...(row.after ? [row.after] : [])];

@@ -50,7 +50,7 @@ function StartHere({ data }) {
     ['Decide: change the design, notify customers, revise the promise, or not affected. Every decision lands in the audit trail.', data.items.some((s) => !s.open && s.promises?.length)],
     ['Write a work item of your own in that space. Benar checks it within seconds.', null],
     ['Answer a security questionnaire from the promises on record (Questionnaire tab).', null],
-    ['Put the Benar promise gate on a workflow, and try to move a held work item to Done.', null],
+    ['Put the Benar promise gate on a workflow, and try to move a held work item to Done. To watch before it holds anything, switch it to warn only on the Audit trail tab.', null],
   ];
   return (
     <Box xcss={xcss({ backgroundColor: 'color.background.neutral.subtle', borderColor: 'color.border', borderWidth: 'border.width', borderStyle: 'solid', borderRadius: 'border.radius', padding: 'space.200' })}>

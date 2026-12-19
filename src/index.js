@@ -40,6 +40,16 @@ resolver.define('applySuggestion', async ({ context }) => {
   await checks.applySuggestion(issueKeyOf(context), context.accountId);
   await check(issueKeyOf(context));
 });
+resolver.define('undoSuggestion', async ({ context }) => {
+  await requireIssue(issueKeyOf(context), 'EDIT_ISSUES');
+  await checks.undoSuggestion(issueKeyOf(context), context.accountId);
+  await check(issueKeyOf(context));
+});
+// The promise owner may not edit the work item; seeing it is enough to answer for their own promise.
+resolver.define('answerRequest', async ({ payload, context }) => {
+  await requireIssue(issueKeyOf(context));
+  return checks.answerRequest(issueKeyOf(context), payload.claimId, Boolean(payload.approve), context.accountId);
+});
 
 // ---------- Benar page ----------
 resolver.define('registerView', () => register.registerView());

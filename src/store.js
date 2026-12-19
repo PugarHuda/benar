@@ -82,8 +82,8 @@ export async function fetchIssues(keys, as = 'user') {
   const found = new Map();
   // 100 work items a request, five requests at a time: a few thousand work items still load well within a resolver's time.
   for (let i = 0; i < keys.length; i += 500) {
-    const pages = await Promise.all([0, 100, 200, 300, 400].filter((o) => i + o < keys.length).map((o) => jira(route`/rest/api/3/issue/bulkfetch`, { method: 'POST', body: JSON.stringify({ issueIdsOrKeys: keys.slice(i + o, i + o + 100), fields: ['summary', 'status'] }) }, as)));
-    for (const r of pages) for (const x of r.issues || []) found.set(x.key, { id: x.id, summary: x.fields.summary, status: x.fields.status?.name, done: x.fields.status?.statusCategory?.key === 'done' });
+    const pages = await Promise.all([0, 100, 200, 300, 400].filter((o) => i + o < keys.length).map((o) => jira(route`/rest/api/3/issue/bulkfetch`, { method: 'POST', body: JSON.stringify({ issueIdsOrKeys: keys.slice(i + o, i + o + 100), fields: ['summary', 'status', 'statuscategorychangedate'] }) }, as)));
+    for (const r of pages) for (const x of r.issues || []) found.set(x.key, { id: x.id, summary: x.fields.summary, status: x.fields.status?.name, done: x.fields.status?.statusCategory?.key === 'done', doneAt: x.fields.statuscategorychangedate || null });
   }
   return found;
 }

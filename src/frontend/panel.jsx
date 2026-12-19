@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import ForgeReconciler, { Box, Button, Inline, Link, Lozenge, SectionMessage, Spinner, Stack, Strong, Text, TextArea, User, xcss } from '@forge/react';
+import ForgeReconciler, { Box, Button, ButtonGroup, Inline, Link, Lozenge, SectionMessage, Spinner, Stack, Strong, Text, TextArea, User, xcss } from '@forge/react';
 import { invoke, view as jiraView } from '@forge/bridge';
 import { Objection } from './common.jsx';
 
@@ -19,7 +19,7 @@ const day = (iso) => new Date(iso).toLocaleDateString(undefined, { year: 'numeri
 const card = xcss({ borderColor: 'color.border', borderWidth: 'border.width', borderStyle: 'solid', borderRadius: 'border.radius', padding: 'space.150' });
 const quote = xcss({ borderLeftColor: 'color.border.bold', borderLeftWidth: 'border.width.outline', borderLeftStyle: 'solid', paddingLeft: 'space.100' });
 
-function Finding({ f, onDecide, onReopen, busy }) {
+function Finding({ f, onDecide, onReopen, onAnswer, busy }) {
   const [noteFor, setNoteFor] = useState(null);
   const [note, setNote] = useState('');
   const v = VERDICT[f.verdict];
@@ -58,6 +58,20 @@ function Finding({ f, onDecide, onReopen, busy }) {
             {f.decision.type === 'notify' && f.decision.noticeDays ? <Text size="small">{f.decision.sentAt ? `Notice sent ${day(f.decision.sentAt)}` : 'Notice not sent yet'}</Text> : null}
             <Button appearance="subtle" spacing="compact" onClick={() => onReopen(f.claimId)} isDisabled={busy}>Reopen</Button>
           </Inline>
+        ) : f.request ? (
+          <Stack space="space.100">
+            <Inline space="space.100" alignBlock="center" shouldWrap>
+              <Lozenge appearance="moved">Waiting for the promise owner</Lozenge>
+              <User accountId={f.request.by} />
+              <Text size="small">{`asked: ${f.request.label}`}</Text>
+              {f.request.note ? <Text size="small">"{f.request.note}"</Text> : null}
+            </Inline>
+            <Inline space="space.050"><ButtonGroup>
+              <Button spacing="compact" onClick={() => onAnswer(f.claimId, true)} isDisabled={busy}>Approve</Button>
+              <Button spacing="compact" appearance="subtle" onClick={() => onAnswer(f.claimId, false)} isDisabled={busy}>Decline</Button>
+            </ButtonGroup></Inline>
+            <Text size="small" color="color.text.subtle">Only the owner of this promise or a Jira admin can answer. The work item stays blocked until then.</Text>
+          </Stack>
         ) : f.open ? (
           <Stack space="space.100">
             <Inline space="space.050" rowSpace="space.050" shouldWrap>
@@ -170,6 +184,8 @@ function App() {
   const recheck = () => act(async () => { setWaitingSince(new Date().toISOString()); await invoke('recheck'); });
   const decide = (claimId, type, note) => act(async () => setView(await invoke('decide', { claimId, type, note })));
   const reopen = (claimId) => act(async () => setView(await invoke('reopen', { claimId })));
+  const answer = (claimId, approve) => act(async () => setView(await invoke('answerRequest', { claimId, approve })));
+  const undo = () => act(async () => { await invoke('undoSuggestion'); applied(); });
 
   if (!view) return <Spinner label="Loading Benar" />;
   const checking = view.pending || (waitingSince && view.checkedAt < waitingSince);
@@ -207,7 +223,13 @@ function App() {
       )}
       {view.notice?.rollout ? <Objection s={{ issueKey: view.notice.parent, rollout: view.notice.rollout }} reload={load} /> : null}
       {checking ? null : <Rollout r={view.rollout} />}
-      {checking ? null : (view.findings || []).map((f) => <Finding key={f.claimId} f={f} onDecide={decide} onReopen={reopen} busy={busy} />)}
+      {checking ? null : (view.findings || []).map((f) => <Finding key={f.claimId} f={f} onDecide={decide} onReopen={reopen} onAnswer={answer} busy={busy} />)}
+      {!checking && view.canUndo ? (
+        <Inline space="space.100" alignBlock="center" shouldWrap>
+          <Text size="small" color="color.text.subtle">A safe version was applied to this work item.</Text>
+          <Button spacing="compact" appearance="subtle" isDisabled={busy} onClick={undo}>Undo it</Button>
+        </Inline>
+      ) : null}
       {!checking && (open.length || due.some((f) => f.decision.type === 'redesign')) ? <SafeVersion key={view.checkedAt} busy={busy} act={act} onApplied={applied} /> : null}
       <Inline space="space.100" alignBlock="center" spread="space-between" shouldWrap>
         <Inline space="space.100" alignBlock="center" shouldWrap>

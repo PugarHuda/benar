@@ -326,12 +326,19 @@ export function gateProperty(state) {
 
 // The workflow gate, decided from Benar's own storage. The issue property is only for JQL: anyone who can edit a work
 // item can overwrite or delete it, so the gate never reads it. `currentHash` is the hash of the text as it is now.
-export function gateVerdict(state, currentHash, now = new Date()) {
+export function gateVerdict(state, currentHash, now = new Date(), claims = []) {
   const block = (errorMessage) => ({ result: false, errorMessage: `Benar: ${errorMessage}` });
+  // Say which promise, as the work item's panel does. Customer names never appear here.
+  const named = (fs) => {
+    const c = claims.find((x) => x.id === fs[0]?.claimId);
+    if (!c) return '';
+    const text = c.text.length > 160 ? `${c.text.slice(0, 157)}...` : c.text;
+    return ` (${`${c.source} ${c.section || ''}`.trim()}: "${text}"${fs.length > 1 ? ` and ${fs.length - 1} more` : ''})`;
+  };
   if (!state) return { result: true }; // never seen by Benar: it predates the install
   if (!state.hash || state.hash !== currentHash) return block('the latest edit has not been checked yet. Wait for the check to finish, or select Check again in the Benar panel.');
   const p = gateProperty(state);
-  if (p.open) return block('this work item would make a promise to customers untrue. Open the Benar panel and record a decision for each finding.');
+  if (p.open) return block(`this work item would make a promise to customers untrue${named(state.findings.filter(isOpen))}. Open the Benar panel and record a decision for each finding.`);
   if (p.due === 'redesign') return block('the design change has not been made yet. Edit this work item so that it no longer breaks the promise. Benar then checks it again.');
   if (p.due === 'revise') return block('the promise has not been revised yet. Save its new wording on the Benar page first.');
   if (p.waiting) return block('customers have not been notified yet. Send the notice and move its task to Done first.');
@@ -341,6 +348,21 @@ export function gateVerdict(state, currentHash, now = new Date()) {
 
 // Warn mode lets a team watch the gate before it holds anything: what it would refuse goes through and is recorded.
 export const gateOutcome = (verdict, mode) => (verdict.result || mode !== 'warn' ? verdict : { result: true, warned: verdict.errorMessage.replace(/^Benar: /, '') });
+
+// A promise can be enforced as a warning first, as a policy engine runs a new constraint in audit mode: findings about
+// it never hold work, and what they would have held is recorded. Everything else holds as before.
+export function gateDecision(state, currentHash, claims, mode, now = new Date()) {
+  const full = gateVerdict(state, currentHash, now, claims);
+  if (full.result) return full;
+  const warnOnly = new Set(claims.filter((c) => c.enforce === 'warn').map((c) => c.id));
+  const strict = warnOnly.size ? gateVerdict({ ...state, findings: state.findings.filter((f) => !warnOnly.has(f.claimId)) }, currentHash, now, claims) : full;
+  if (strict.result) return { result: true, warned: full.errorMessage.replace(/^Benar: /, '') };
+  return gateOutcome(strict, mode);
+}
+
+// Work finished this recently still counts when a new promise is tried: it may be untrue before anyone signs it.
+export const RECENT_DONE_DAYS = 30;
+export const doneRecently = (issue, now = Date.now()) => Boolean(issue?.done && issue.doneAt) && now - new Date(issue.doneAt).getTime() <= RECENT_DONE_DAYS * 86400000;
 
 // "Not affected" is a judgement about one moment: it is due for review after REVIEW_DAYS, or once more customers signed.
 export const REVIEW_DAYS = 90;

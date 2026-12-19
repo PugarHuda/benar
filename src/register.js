@@ -32,7 +32,7 @@ export async function cleanClaim(input) {
   if (until && !/^\d{4}-\d{2}-\d{2}$/.test(until)) throw new Error('The end date must look like 2027-06-30.');
   const examples = input.examples ?? old?.examples;
   const limits = { until, vendors: strings(input.vendors ?? old?.vendors, 60, 100), maxDays, minTls, examples: { hold: strings(examples?.hold, 5, 1000), pass: strings(examples?.pass, 5, 1000) } };
-  const claim = { ...old, ...limits, id: old?.id || newId('C'), text: str('text', 2000), source: str('source', 200), section: str('section', 100), topic: str('topic', 60), owner: str('owner', 200) || null, pageId: str('pageId', 40) || null, regions, keywords: old?.keywords || [], status: 'active' };
+  const claim = { ...old, ...limits, id: old?.id || newId('C'), text: str('text', 2000), source: str('source', 200), section: str('section', 100), topic: str('topic', 60), owner: str('owner', 200) || null, pageId: str('pageId', 40) || null, enforce: ('enforce' in input ? input.enforce : old?.enforce) === 'warn' ? 'warn' : null, regions, keywords: old?.keywords || [], status: 'active' };
   if (!claim.text || !claim.source) throw new Error('A promise needs its text and the document it comes from.');
   return claim;
 }

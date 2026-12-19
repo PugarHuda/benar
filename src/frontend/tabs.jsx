@@ -207,10 +207,13 @@ function Seal({ seal }) {
 }
 
 // The gate can watch before it holds: a team sees what it would refuse, in the trail below, before it refuses anything.
-function GateMode({ initial }) {
+function GateMode({ initial, entries = [] }) {
   const [mode, setMode] = useState(initial);
   const { busy, act, errorBox } = useAct();
   const set = (m) => act(async () => setMode(await invoke('setGateMode', { mode: m })));
+  // ponytail: counted from the entries this tab loaded (the latest ones); the CSV has all of them
+  const week = entries.filter((e) => e.action === 'Gate in warn mode: let through' && Date.now() - new Date(e.at).getTime() < 7 * 86400000);
+  const items = new Set(week.map((e) => e.issueKey)).size;
   return (
     <Stack space="space.100">
       {errorBox}
@@ -219,6 +222,7 @@ function GateMode({ initial }) {
         <Lozenge appearance={mode === 'warn' ? 'moved' : 'success'}>{mode === 'warn' ? 'Warn only' : 'Holds work'}</Lozenge>
         <Button spacing="compact" isDisabled={busy} onClick={() => set(mode === 'warn' ? 'hold' : 'warn')}>{mode === 'warn' ? 'Hold work again' : 'Switch to warn only'}</Button>
       </Inline>
+      {week.length ? <Text>{`In the last 7 days the gate would have refused ${week.length} ${week.length === 1 ? 'transition' : 'transitions'} on ${items} ${items === 1 ? 'work item' : 'work items'}, and let them through (warn only, here or on a single promise).`}</Text> : null}
       <Text size="small" color="color.text.subtle">{mode === 'warn'
         ? 'The Benar promise gate lets every transition through and records here each one it would have refused. Findings and decisions work as before.'
         : 'The Benar promise gate refuses transitions while a promise is at stake. To try it on a team first, switch to warn only: nothing is held, and the trail shows what would have been.'}</Text>
@@ -236,7 +240,7 @@ export function Audit({ data }) {
     <Stack space="space.200">
       <Text>Every finding, decision, customer notice and change to a promise: who, when, and the words that led to it. Benar only adds entries; it never edits or removes them.</Text>
       {errorBox}
-      <GateMode initial={data.gateMode || 'hold'} />
+      <GateMode initial={data.gateMode || 'hold'} entries={log.entries} />
       <Seal seal={log.seal} />
       <FileCard fileName={`benar-audit-${new Date().toISOString().slice(0, 10)}.csv`} fileType="text/csv" onDownload={async () => new Blob([`﻿${await invoke('auditCsv')}`], { type: 'text/csv' })} />
       <DynamicTable
