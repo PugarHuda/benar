@@ -78,12 +78,13 @@ admin('applyPreview', async (p, actor) => recheckAfter(await checks.applyPreview
 admin('saveDetails', async (p, actor) => register.saveDetails(await register.cleanClaim(p.claim), actor));
 // A new promise applies to work already under way, so all open work is judged against it.
 admin('addClaim', async (p, actor) => {
-  const claim = await register.cleanClaim({ ...p.claim, id: undefined });
+  const claim = { ...(await register.cleanClaim({ ...p.claim, id: undefined })), addedAt: new Date().toISOString() };
   await kvs.set(`claim:${claim.id}`, claim);
   const id = await checks.startPreview(claim, { apply: true, actor });
   await job({ type: 'preview', id });
   return { id: claim.id };
 });
+admin('confirmClaim', (p, actor) => register.confirmClaim(p.id, actor));
 admin('deleteClaim', async (p, actor) => {
   await register.deleteClaim(p.id, actor);
   await job({ type: 'cleanup' });

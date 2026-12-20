@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gateDecision, doneRecently, gateVerdict as verdictOf, gateOutcome, dueForReview, ownerMustDecide, REVIEW_DAYS, parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig, appAuthor, regoPolicy, commentBody, tlsNumber, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, vendorPattern, contractDiff, customerStatement, renewalsDue, compareWithRecord, upgradeEffect, overview, stated, norm, vague, madeJustNow, plural } from './check.js';
+import { gateDecision, doneRecently, gateVerdict as verdictOf, gateOutcome, dueForReview, reviewsDue, ownerMustDecide, REVIEW_DAYS, parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig, appAuthor, regoPolicy, commentBody, tlsNumber, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, vendorPattern, contractDiff, customerStatement, renewalsDue, compareWithRecord, upgradeEffect, overview, stated, norm, vague, madeJustNow, plural } from './check.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
 import { CONTEXT_CASES } from './bench-context.js';
@@ -658,4 +658,19 @@ test('a work item made a moment ago with no record waits; plural; a hidden contr
   const line = promiseCost({ items: 1, days: 4 }, null, { count: 1, arr: null });
   assert.match(line, /1 customer signed it: renewal/);
   assert.match(promiseCost({ items: 1, days: 4 }, null, { count: 4, arr: 1000 }), /4 customers signed it \(\$1,000 a year\)/);
+});
+
+test('a promise nobody confirmed for 90 days reminds its owner', () => {
+  const now = new Date('2027-06-01T00:00:00Z');
+  const claims = [
+    { id: 'A', owner: 'u1', source: 'DPA v3', section: '§4.2', addedAt: '2027-01-02T00:00:00Z' },
+    { id: 'B', owner: 'u1', source: 'DPA v3', section: '§6.1', addedAt: '2027-01-02T00:00:00Z', confirmedAt: '2027-05-01T00:00:00Z' },
+    { id: 'C', owner: 'u2', source: 'Q', addedAt: '2027-01-02T00:00:00Z', status: 'revising' },
+    { id: 'D', source: 'Q', addedAt: '2027-01-02T00:00:00Z' },
+    { id: 'E', owner: 'u2', source: 'Q' },
+  ];
+  const due = reviewsDue(claims, now);
+  assert.deepEqual([...due.keys()], ['u1']);
+  assert.equal(due.get('u1').length, 1);
+  assert.match(due.get('u1')[0], /^DPA v3 §4\.2: added 2027-01-02, 150 days ago/);
 });

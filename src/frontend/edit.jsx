@@ -263,6 +263,7 @@ export function Promises({ data, reload }) {
     <ButtonGroup>
       <Button spacing="compact" isDisabled={busy} onClick={() => setEditing(c.id)}>Edit</Button>
       <Button spacing="compact" isDisabled={busy} onClick={() => act(async () => setEvidence({ c, csv: await invoke('auditCsv', { claimId: c.id }) }))}>Evidence</Button>
+      <Button spacing="compact" isDisabled={busy} onClick={() => act(async () => { await invoke('confirmClaim', { id: c.id }); await reload(); })}>Still true</Button>
       <Button appearance="subtle" spacing="compact" isDisabled={busy} onClick={() => act(async () => { await invoke('deleteClaim', { id: c.id }); await reload(); })}>Remove</Button>
     </ButtonGroup>
   );
@@ -296,6 +297,7 @@ export function Promises({ data, reload }) {
                 {c.costLine ? <Text size="small">{c.costLine}</Text> : null}
                 {c.record?.touched ? <Text size="small" color="color.text.subtle">{`${c.record.touched} work ${c.record.touched === 1 ? 'item' : 'items'} touched it: ${c.record.waived} not affected, ${c.record.redesigned} redesigned, ${c.record.notified} notified, ${c.record.revised} revised`}</Text> : null}
                 {c.until ? <Text size="small" color="color.text.subtle">{`Ends ${c.until}`}</Text> : null}
+                {c.confirmedAt ? <Text size="small" color="color.text.subtle">{`Confirmed still true ${new Date(c.confirmedAt).toLocaleDateString()}`}</Text> : null}
                 {c.touched && Date.now() - new Date(c.touched).getTime() < 90 * 86400000
                   ? <Text size="small" color="color.text.subtle">{`Last touched by work ${new Date(c.touched).toLocaleDateString()}`}</Text>
                   : <Lozenge appearance="default">{c.touched ? 'Untested 90+ days' : 'Untested by work'}</Lozenge>}

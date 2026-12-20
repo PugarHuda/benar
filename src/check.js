@@ -802,6 +802,21 @@ export function compareWithRecord(source, read, claims) {
   return d ? `Compared with ${d.from} on record, ${d.to} ${diffParts(d)}.` : null;
 }
 
+// For the Monday digest: promises nobody has confirmed for `days`, one line for their owner, since practice can drift
+// from a promise with no work item ever touching it. Counted from the last "Still true", or from when it was added.
+// ponytail: promises added before this field have no date and are skipped until someone confirms them once.
+export function reviewsDue(claims, now, days = REVIEW_DAYS) {
+  const out = new Map();
+  for (const c of claims) {
+    const since = c.confirmedAt || c.addedAt;
+    if (!c.owner || !since || c.status === 'revising') continue;
+    const n = Math.floor((now.getTime() - Date.parse(since)) / 864e5);
+    if (n < days) continue;
+    out.set(c.owner, [...(out.get(c.owner) || []), `${`${c.source} ${c.section || ''}`.trim()}: ${c.confirmedAt ? 'last confirmed' : 'added'} ${since.slice(0, 10)}, ${n} days ago. Is it still what the company does? Confirm it on the Benar page with Still true, or revise it`]);
+  }
+  return out;
+}
+
 // For the Monday digest: customers renewing within `days` who signed a promise with an owner, one line per customer
 // for that owner, since renewal is when the promise's wording can change.
 export function renewalsDue(customers, claims, now, days = 30) {
