@@ -38,11 +38,14 @@ function Gadget() {
         {config.space ? null : <Text><Strong>{money(data.atRisk.arr)}</Strong> contract value at risk</Text>}
       </Inline>
       {open.slice(0, 5).map((s) => (
-        <Inline key={s.issueKey} space="space.100" alignBlock="center">
-          <Lozenge appearance={s.impact === 'major' ? 'removed' : 'moved'}>{s.impact === 'major' ? 'Breaks' : 'At risk'}</Lozenge>
+        // The label on its own line: next to a long title the row squeezes it to "Bre...".
+        <Stack key={s.issueKey} space="space.050">
+          <Inline space="space.100" alignBlock="center">
+            <Lozenge appearance={s.impact === 'major' ? 'removed' : 'moved'}>{s.impact === 'major' ? 'Breaks a promise' : 'At risk'}</Lozenge>
+            {s.overdue ? <Text size="small" color="color.text.danger">{`${s.waitedDays} days`}</Text> : null}
+          </Inline>
           <Link href={`/browse/${s.issueKey}`}>{`${s.issueKey} ${s.summary || ''}`}</Link>
-          {s.overdue ? <Text size="small" color="color.text.danger">{`${s.waitedDays} days`}</Text> : null}
-        </Inline>
+        </Stack>
       ))}
       {open.length > 5 ? <Text size="small" color="color.text.subtle">{`And ${open.length - 5} more on the Benar page.`}</Text> : null}
     </Stack>

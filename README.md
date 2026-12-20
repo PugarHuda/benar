@@ -154,7 +154,7 @@ forge deploy -e development
 forge install --site <site>.atlassian.net -p Jira -e development
 ```
 
-The code running in production for judging is tagged `v3.57-codegeist` (production version 3.57.0).
+The code running in production for judging is tagged `v3.58-codegeist` (production version 3.58.0).
 
 On this machine, run the Forge CLI through `./fg` (Git Bash) or `fg.cmd` (PowerShell). They run it on a bundled Node 24.
 
