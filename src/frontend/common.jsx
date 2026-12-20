@@ -2,6 +2,17 @@ import React, { useState } from 'react';
 import { Box, Button, CodeBlock, Heading, Inline, SectionMessage, Select, Stack, Text, xcss } from '@forge/react';
 import { invoke } from '@forge/bridge';
 
+// FileCard's onDownload: save the file from the app's own frame. Returning the Blob, as the docs allow, did not
+// start a download in Jira on 20 Dec 2026; the Blob is still returned where the frame has no document.
+export const saveFile = (fileName, blob) => {
+  if (typeof document === 'undefined') return blob;
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: fileName });
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  return undefined;
+};
 export const money = (n) => `$${Math.round(n).toLocaleString('en-US')}`;
 export const panel = xcss({ borderColor: 'color.border', borderWidth: 'border.width', borderStyle: 'solid', borderRadius: 'border.radius', padding: 'space.200' });
 export const cell = (key, content) => ({ key, content });

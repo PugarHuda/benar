@@ -4,7 +4,7 @@ import {
   Box, Button, ButtonGroup, CodeBlock, DatePicker, DynamicTable, FileCard, FilePicker, Heading, Inline, Label, Link, Lozenge, SectionMessage, Select, Spinner, Stack, Text, TextArea, Textfield, User, UserPicker, xcss,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
-import { cell, head, money, panel, useAct } from './common.jsx';
+import { cell, head, money, panel, saveFile, useAct } from './common.jsx';
 
 const STANDING = {
   holds: { label: 'Holds', appearance: 'success' },
@@ -239,7 +239,7 @@ function Export({ title, help, fileName, text, csv = false }) {
       {title ? <Heading size="small">{title}</Heading> : null}
       <Text size="small" color="color.text.subtle">{help}</Text>
       <Inline space="space.100">
-        <FileCard fileName={fileName} fileType={csv ? 'text/csv' : 'text/plain'} onDownload={() => new Blob([csv ? `\uFEFF${text}` : text], { type: csv ? 'text/csv' : 'text/plain' })} />
+        <FileCard fileName={fileName} fileType={csv ? 'text/csv' : 'text/plain'} onDownload={() => saveFile(fileName, new Blob([csv ? `\uFEFF${text}` : text], { type: csv ? 'text/csv' : 'text/plain' }))} />
         <Button appearance="subtle" spacing="compact" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'}</Button>
       </Inline>
       {open ? <CodeBlock language="text" text={text} /> : null}

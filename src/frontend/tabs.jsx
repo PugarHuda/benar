@@ -4,7 +4,7 @@ import {
   Box, Button, DynamicTable, EmptyState, FileCard, Heading, Inline, LineChart, Link, Lozenge, ProgressBar, SectionMessage, Select, Spinner, Stack, Strong, Text, TextArea, User, xcss,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
-import { FlagExport, Objection, cell, head, money, panel, useAct } from './common.jsx';
+import { FlagExport, Objection, cell, head, money, panel, saveFile, useAct } from './common.jsx';
 
 // The full benchmark run on the Accuracy tab, recorded on the author's site: 4 of 34, 2 of 14, 1 of 7 and 8 of 19 findings were not in the labels.
 const R = {
@@ -244,7 +244,7 @@ export function Audit({ data }) {
       {errorBox}
       <GateMode initial={data.gateMode || 'hold'} entries={log.entries} />
       <Seal seal={log.seal} />
-      <FileCard fileName={`benar-audit-${new Date().toISOString().slice(0, 10)}.csv`} fileType="text/csv" onDownload={async () => new Blob([`﻿${await invoke('auditCsv')}`], { type: 'text/csv' })} />
+      <FileCard fileName={`benar-audit-${new Date().toISOString().slice(0, 10)}.csv`} fileType="text/csv" onDownload={async () => saveFile(`benar-audit-${new Date().toISOString().slice(0, 10)}.csv`, new Blob([`﻿${await invoke('auditCsv')}`], { type: 'text/csv' }))} />
       <DynamicTable
         rowsPerPage={20}
         emptyView="Nothing recorded yet."
