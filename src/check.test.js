@@ -404,6 +404,7 @@ test('the policy export carries only promises with limits, and its patterns are 
   assert.match(rego, /startswith\(lower\(key\), v\.prefix\)/);
   assert.match(rego, /"prefix": "datadog_"/);
   assert.match(regoPolicy([{ ...claims[0], owner: 'acc-1' }], '2027-01-01T00:00:00Z', { 'acc-1': 'Dana Kim' }), /"source": "DPA §4 \(owner: Dana Kim\)"/);
+  assert.match(regoPolicy(claims, '2027-01-01T00:00:00Z', {}, { [claims[0].id]: 10 }), /Signed by 10 customers\."/);
   assert.equal((rego.match(/^deny contains msg if/gm) || []).length, 5);
   const places = JSON.parse(rego.slice(rego.indexOf('places := ') + 10, rego.indexOf('\n\n', rego.indexOf('places := '))));
   const frankfurt = places.find((p) => p.ids.includes('eu-central-1'));

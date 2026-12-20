@@ -14,7 +14,7 @@ tls_pattern := "(?i)\\b(?:TLS|SSL)[\\s_-]?v?\\d+(?:[._-]\\d+)*"
 promises := [
 	{
 		"source": "DPA v3 §4.2",
-		"text": "Customer Data, including logs and backups that contain it, is stored and processed only in data centres in the European Union (Frankfurt and Dublin).",
+		"text": "Customer Data, including logs and backups that contain it, is stored and processed only in data centres in the European Union (Frankfurt and Dublin). Signed by 10 customers.",
 		"regions": [
 			"eu-central-1",
 			"eu-west-1"
@@ -24,7 +24,7 @@ promises := [
 	},
 	{
 		"source": "DPA v3 §6.1",
-		"text": "Lumen gives customers at least 30 days written notice before adding or replacing a subprocessor that processes Customer Data.",
+		"text": "Lumen gives customers at least 30 days written notice before adding or replacing a subprocessor that processes Customer Data. Signed by 10 customers.",
 		"regions": [],
 		"vendors": [
 			"aws",
@@ -34,7 +34,7 @@ promises := [
 	},
 	{
 		"source": "Security Addendum v2 §2.1",
-		"text": "All Customer Data is encrypted at rest with AES-256 and in transit with TLS 1.2 or higher.",
+		"text": "All Customer Data is encrypted at rest with AES-256 and in transit with TLS 1.2 or higher. Signed by 7 customers.",
 		"regions": [],
 		"vendors": [],
 		"min_tls": 1.2

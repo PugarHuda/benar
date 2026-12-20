@@ -107,7 +107,7 @@ export async function registerView() {
     ended: ended.map((e) => ({ id: e.value.id, text: e.value.text, source: `${e.value.source} ${e.value.section || ''}`.trim(), until: e.value.until })).sort((a, b) => b.until.localeCompare(a.until)),
     isAdmin: admin,
     gateMode: gateMode === 'warn' ? 'warn' : 'hold',
-    policy: claims.some((c) => c.regions?.length || c.vendors?.length || c.minTls) ? regoPolicy(claims, undefined, await ownerNames(claims)) : null,
+    policy: claims.some((c) => c.regions?.length || c.vendors?.length || c.minTls) ? regoPolicy(claims, undefined, await ownerNames(claims), Object.fromEntries(claims.map((c) => [c.id, exposure([c.id], claims, customers).count]))) : null,
     agents: claims.length ? agentsFile(claims) : null,
     items,
     atRisk: hideNames(exposure(openIds, claims, customers)),
