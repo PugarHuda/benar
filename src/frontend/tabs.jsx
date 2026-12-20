@@ -287,6 +287,7 @@ export function Accuracy({ data, reload }) {
       {errorBox}
       <DynamicTable head={head('Method', 'Precision', 'Recall', 'Risky changes caught', 'Harmless changes held up')} rows={[row('Set 1: Benar', R.sample.benar), row('Set 1: keyword search', R.sample.keywords), row('Set 2: Benar', R.real.benar), row('Set 2: keyword search', R.real.keywords), row('Set 3: Benar', R.context.benar), row('Set 3: keyword search', R.context.keywords), row('Set 4: Benar', R.independent.benar), row('Set 4: keyword search', R.independent.keywords)]} />
       <Text size="small" color="color.text.subtle">{`Recorded on ${new Date(R.at).toLocaleDateString()} with ${R.model}, 116 of 116 cases. Missed: none. Promises named that the labels do not list: ${R.falseAlarms}. On set 4, two more AI agents judged every finding blind and found three of these real (i03 C08, i13 C15, i17 C01): 74% precision against their review.`}</Text>
+      <Text size="small" color="color.text.subtle">Set 5, 20 December: 8 changes, 5 of which name a region, vendor or TLS version they say they are not using. Benar held none of those 5 and caught 3 of the 3 that still use one; keyword search held 4 of the 5.</Text>
       <Text size="small" color="color.text.subtle">Also measured in development: a security questionnaire of 60 questions written by two separate agents (36 of 36 answered from the right promises, 24 of 24 refused), and safe versions for all 58 risky changes (48 clean after two checks, 9 still conflicting and shown as such, 1 with no suggestion because nothing of its goal could survive). Details are in the repository, docs/more-benchmarks.md.</Text>
       {data.isAdmin ? (
         <Stack space="space.150">
@@ -301,6 +302,7 @@ export function Accuracy({ data, reload }) {
             <Inline space="space.100">
               {['1a', '1b', '2', '3', '4'].map((n) => <Button key={n} appearance="subtle" isDisabled={busy} onClick={() => act(() => invoke('runBenchmark', { kind: `safe-${n}` }))}>{`Safe versions, set ${n}`}</Button>)}
               <Button appearance="subtle" isDisabled={busy} onClick={() => act(() => invoke('runBenchmark', { kind: 'questions' }))}>Questionnaire set</Button>
+              <Button appearance="subtle" isDisabled={busy} onClick={() => act(() => invoke('runBenchmark', { kind: 'negated' }))}>Set 5: said not to</Button>
             </Inline>
           ) : null}
           <Text size="small" color="color.text.subtle">Forge limits how much AI an app can use per hour, shared by every site that has it installed. A full run would use most of that, so the random cases run once an hour per site.</Text>

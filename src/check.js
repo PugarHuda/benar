@@ -239,11 +239,12 @@ export function exposure(claimIds, claims, customers) {
 // ---------- rules: checks that need no model ----------
 const REGION = /\b(?:us|eu|europe|ap|asia|sa|southamerica|northamerica|ca|me|af|il|australia)-(?:gov-)?(?:north|south|east|west|central)[a-z]*-?\d\b|\b(?:east|west|north|south|central)(?:us|europe|asia)\d?\b/gi;
 export const regionsIn = (text) => [...new Set((String(text || '').match(REGION) || []).map((r) => r.toLowerCase()))];
-// "Decided not to use us-east-1", "instead of Mailchimp", "moved off eu-west-1": a name the work says it is not using.
+// "Decided not to use us-east-1", "instead of Mailchimp", "move the backups off Ohio", "remove the Hotjar snippet":
+// a name the work says it is not using, or is taking away.
 // Looks back at most six words, and no further than the clause start or the previous match, so "move off eu-west-1 to
 // us-east-1" still names us-east-1.
 // ponytail: a phrase list, not understanding; "us-east-1 is not used" (said after the name) still counts. Add phrases as they turn up.
-const NOT = /\b(?:not|never|no longer|(?:do|does|did|wo|ca|should|must|is|are|was|were)n['’]t|cannot|instead of|rather than|away from|(?:mov|migrat|switch)\w* off)\b(?!\s+(?:forget|fail|miss|only|just)\b)/i;
+const NOT = /\b(?:not|never|no longer|(?:do|does|did|wo|ca|should|must|is|are|was|were)n['’]t|cannot|instead of|rather than|away from|(?:mov|migrat|switch)\w*(?:\s+\S+){0,4}\s+off|remov\w*|delet\w*|drop(?:s|ped|ping)?|retir\w*|decommission\w*|stop using|phas\w* out|get rid of)\b(?!\s+(?:forget|fail|miss|only|just)\b)/i;
 export function stated(text, re) {
   const t = String(text || '');
   const out = [];
@@ -251,7 +252,7 @@ export function stated(text, re) {
   for (const m of t.matchAll(re)) {
     // At most 200 characters back, cut at the last clause mark: linear in the text, however long it is.
     const before = t.slice(Math.max(prev, m.index - 200), m.index).split(/[.;:!?\n,]/).pop();
-    if (!NOT.test(before.split(/\s+/).slice(-7).join(' '))) out.push(m[0]);
+    if (!NOT.test(before.trim().split(/\s+/).slice(-7).join(' '))) out.push(m[0]);
     prev = m.index + m[0].length;
   }
   return out;
@@ -673,7 +674,7 @@ export function overview({ claims, open, atRisk, customers = [], today }) {
   if (!claims) return '';
   if (!open) return `No open work would break any of the ${plural(claims, 'promise')} on record.`;
   const first = customers.filter((c) => c.atRisk?.length && c.renewsOn >= today).sort((a, b) => a.renewsOn.localeCompare(b.renewsOn))[0];
-  return [`${plural(open, 'open work item')} would break promises ${atRisk.count ? `${plural(atRisk.count, 'customer')} signed${atRisk.arr ? `, worth $${atRisk.arr.toLocaleString('en-US')} a year` : ''}` : 'no customer on record signed'}.`,
+  return [atRisk.count ? `${plural(open, 'open work item')} would break promises ${plural(atRisk.count, 'customer')} signed${atRisk.arr ? `, worth $${atRisk.arr.toLocaleString('en-US')} a year` : ''}.` : `${plural(open, 'open work item')} would break promises on record. No customer on record has signed them yet.`,
     first ? `Of them, ${first.name} renews first, on ${first.renewsOn}, in ${plural(Math.round((Date.parse(first.renewsOn) - Date.parse(today)) / 864e5), 'day')}.` : ''].filter(Boolean).join(' ');
 }
 // The cost of waiting: where the work at stake needs notice, whether a notice sent today ends before they renew.

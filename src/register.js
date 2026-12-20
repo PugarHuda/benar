@@ -1,13 +1,14 @@
 // The Benar page: register of promises and customers, imports, exports, questionnaires and sample data.
 import { getAppContext, route } from '@forge/api';
 import { kvs } from '@forge/kvs';
-import { CLAIMS_SCHEMA, ANSWERS_SCHEMA, CONFLICTS_SCHEMA, verifyConflicts, rollout, rolloutWithoutNames, exposure, isOpen, isHeld, isLive, statusLabel, impact, shipping, standing, claimStanding, customersFromCsv, toCsv, adfToText, norm, sealHash, verifySeals, flagdConfig, regoPolicy, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, RENEWAL_HEAD, contractDiff, customerStatement, renewalsDue, compareWithRecord, upgradeEffect, overview } from './check.js';
+import { CLAIMS_SCHEMA, ANSWERS_SCHEMA, CONFLICTS_SCHEMA, verifyConflicts, rollout, rolloutWithoutNames, exposure, isOpen, isHeld, isLive, statusLabel, impact, shipping, standing, claimStanding, customersFromCsv, toCsv, adfToText, norm, sealHash, verifySeals, flagdConfig, regoPolicy, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, RENEWAL_HEAD, contractDiff, customerStatement, renewalsDue, compareWithRecord, upgradeEffect, overview, applyRules } from './check.js';
 import { SAMPLE_CLAIMS, SAMPLE_CUSTOMERS, SAMPLE_ISSUES } from './sample.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
 import { CONTEXT_CASES } from './bench-context.js';
 import { INDEPENDENT_CASES } from './bench-independent.js';
 import { QUESTION_CASES } from './bench-questions.js';
+import { NEGATED_CASES } from './bench-negated.js';
 import { askModel, withExposure, hideNames, runBenchmark, benchSafeVersions, OVERDUE_DAYS } from './checks.js';
 import {
   DAILY_CHECK_LIMIT, entriesByPrefix, listClaims, listCustomers, listStates, listAudit, bumpClaimsVersion, usedToday, failuresToday, useCheckBudget,
@@ -616,6 +617,13 @@ export async function benchmark(full, kind) {
     const r = await benchQuestions(QUESTION_CASES, SAMPLE_CLAIMS);
     console.log('bench questions', JSON.stringify(r));
     return kvs.set('bench:questions', r);
+  }
+  // Set 5: what the model holds, and the notes the rules leave without it (they never hold work on their own).
+  if (kind === 'negated') {
+    const r = await runBenchmark(NEGATED_CASES, SAMPLE_CLAIMS, score);
+    const notes = Object.fromEntries(NEGATED_CASES.map((c) => [c.id, applyRules([], SAMPLE_CLAIMS, c.text).map((f) => f.claimId)]));
+    console.log('bench negated', JSON.stringify({ ...r, notes }));
+    return kvs.set('bench:negated', { ...r, notes });
   }
   // Set 1 has 30 risky changes, more than one hour's allowance: it runs in halves, "1a" and "1b".
   const safe = /^safe-([1-4])([ab]?)$/.exec(kind || '');

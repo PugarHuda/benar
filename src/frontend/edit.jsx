@@ -248,6 +248,12 @@ function Export({ title, help, fileName, text, csv = false }) {
   );
 }
 
+// Which promises the rules and the pull request policy can check without AI, so owners know where a limit would help.
+const coverage = (claims) => {
+  const n = claims.filter((c) => c.regions?.length || c.vendors?.length || c.minTls).length;
+  return `${n} of ${claims.length} promises have limits (regions, vendors or a TLS version) that the rules and the pull request policy check without AI. ${n === claims.length ? 'Every promise has one.' : `The other ${claims.length - n} rely on the model alone; Edit adds limits where the wording has them.`}`;
+};
+
 export function Promises({ data, reload }) {
   const [editing, setEditing] = useState(null);
   const [evidence, setEvidence] = useState(null);
@@ -268,6 +274,7 @@ export function Promises({ data, reload }) {
         <Export csv fileName={`benar-evidence-${evidence.c.id}-${new Date().toISOString().slice(0, 10)}.csv`} text={evidence.csv}
           help={`Evidence for ${evidence.c.source} ${evidence.c.section || ''}: every audit entry about this promise or about work that touched it, ending with the latest seal.`} />
       ) : null}
+      {data.claims.length ? <Text>{coverage(data.claims)}</Text> : null}
       <DynamicTable
         rowsPerPage={20}
         head={head('Promise', 'Source', 'Standing', 'Customers', 'Work held', 'Owner', '')}

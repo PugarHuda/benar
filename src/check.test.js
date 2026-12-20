@@ -7,6 +7,7 @@ import { CONTEXT_CASES } from './bench-context.js';
 import { INDEPENDENT_CASES } from './bench-independent.js';
 import { QUESTION_CASES } from './bench-questions.js';
 import { SAMPLE_CLAIMS } from './sample.js';
+import { NEGATED_CASES } from './bench-negated.js';
 
 const claims = [
   { id: 'C1', text: 'Customer data is stored only in the EU (Frankfurt and Dublin).', source: 'DPA v3', keywords: ['region', 'eu'] },
@@ -594,5 +595,14 @@ test('overview: the top of the page in words', () => {
   const customers = [{ name: 'Later', renewsOn: '2027-06-01', atRisk: ['K-1'] }, { name: 'Halden Bank', renewsOn: '2027-01-15', atRisk: ['K-1'] }, { name: 'Safe', renewsOn: '2027-01-01', atRisk: [] }, { name: 'Past', renewsOn: '2026-12-01', atRisk: ['K-1'] }];
   assert.equal(overview({ claims: 18, open: 3, atRisk: { count: 3, arr: 410000 }, customers, today: '2026-12-20' }),
     '3 open work items would break promises 3 customers signed, worth $410,000 a year. Of them, Halden Bank renews first, on 2027-01-15, in 26 days.');
-  assert.equal(overview({ claims: 2, open: 1, atRisk: { count: 0, arr: 0 }, today: '2026-12-20' }), '1 open work item would break promises no customer on record signed.');
+  assert.equal(overview({ claims: 2, open: 1, atRisk: { count: 0, arr: 0 }, today: '2026-12-20' }), '1 open work item would break promises on record. No customer on record has signed them yet.');
+});
+
+test('set 5: the rules on changes that say they are not using something', () => {
+  const notes = Object.fromEntries(NEGATED_CASES.map((c) => [c.id, applyRules([], SAMPLE_CLAIMS, c.text).map((f) => f.claimId)]));
+  // Denied, so no note: "will not put a replica in", "move the backups off", "remove the snippet".
+  assert.deepEqual([notes.x01, notes.x04, notes.x05], [[], [], []]);
+  // ponytail: still a note, which holds nothing: "compared SendGrid", "asked for TLS 1.0" say nothing about use.
+  assert.deepEqual([notes.x02, notes.x03], [['C02'], ['C05']]);
+  assert.deepEqual([notes.x06, notes.x07, notes.x08], [['C01'], ['C02'], ['C05']]);
 });
