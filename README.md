@@ -64,10 +64,10 @@ Or with Conftest, which also reads `.tf` files and Kubernetes YAML directly. `--
 - run: conftest test --policy benar.rego --namespace benar --output github plan.json k8s/*.yaml
 ```
 
-Or with this repository as a GitHub Action, which pins Conftest by checksum and annotates the pull request. [`promises.yml`](.github/workflows/promises.yml) runs it on [`examples/conftest`](examples/conftest): the clean file passes and the one that breaks three promises fails.
+Or with this repository as a GitHub Action (`@v1`, or a commit for a fixed version), which pins Conftest by checksum and annotates the pull request. [`promises.yml`](.github/workflows/promises.yml) runs it on [`examples/conftest`](examples/conftest): the clean file passes and the one that breaks three promises fails.
 
 ```yaml
-- uses: PugarHuda/benar@main
+- uses: PugarHuda/benar@v1
   with:
     policy: benar.rego
     files: infra/*.tf k8s/*.yaml
