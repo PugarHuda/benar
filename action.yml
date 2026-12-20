@@ -34,6 +34,15 @@ runs:
           "$RUNNER_TEMP/conftest" test --policy "$POLICY" --namespace benar --output sarif $FILES > "$RUNNER_TEMP/benar.sarif" || true
           echo "sarif=$RUNNER_TEMP/benar.sarif" >> "$GITHUB_OUTPUT"
         fi
+        # The job summary: one row per broken promise, on the page of the run.
+        "$RUNNER_TEMP/conftest" test --policy "$POLICY" --namespace benar --output json $FILES > "$RUNNER_TEMP/benar.json" || true
+        python3 - "$RUNNER_TEMP/benar.json" >> "$GITHUB_STEP_SUMMARY" <<'PY' || true
+        import json, sys
+        rows = [(r['filename'], f['msg']) for r in json.load(open(sys.argv[1], encoding='utf-8')) for f in r.get('failures') or []]
+        cell = lambda s: s.replace('|', '\\|').replace('\n', ' ')
+        print('### Customer promises\n')
+        print('\n'.join([f'{len(rows)} checks break a customer promise.\n', '| File | What breaks |', '|---|---|'] + [f'| `{cell(a)}` | {cell(b)} |' for a, b in rows]) if rows else 'No file breaks a customer promise.')
+        PY
         # --output github puts each failure on the pull request as an annotation, naming the promise.
         # FILES is split on spaces on purpose, so globs expand.
         "$RUNNER_TEMP/conftest" test --policy "$POLICY" --namespace benar --output github $FILES
