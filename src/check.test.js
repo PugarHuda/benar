@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gateDecision, doneRecently, gateVerdict as verdictOf, gateOutcome, dueForReview, ownerMustDecide, REVIEW_DAYS, parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig, appAuthor, regoPolicy, commentBody, tlsNumber, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, vendorPattern, contractDiff, customerStatement, renewalsDue } from './check.js';
+import { gateDecision, doneRecently, gateVerdict as verdictOf, gateOutcome, dueForReview, ownerMustDecide, REVIEW_DAYS, parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig, appAuthor, regoPolicy, commentBody, tlsNumber, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, vendorPattern, contractDiff, customerStatement, renewalsDue, compareWithRecord } from './check.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
 import { CONTEXT_CASES } from './bench-context.js';
@@ -523,4 +523,13 @@ test('customersFromCsv: a file without value, notice or terms columns leaves the
   assert.deepEqual(customers[0], { name: 'Halden', documents: ['DPA v3'], renewsOn: '2027-01-15' });
   const old = { id: 'K01', name: 'Halden', arr: 420000, noticeDays: 60, documents: ['DPA v3'], terms: { C02: { noticeDays: 90 } } };
   assert.deepEqual({ arr: 0, noticeDays: 0, terms: {}, ...old, ...customers[0], id: old.id }, { ...old, renewsOn: '2027-01-15' });
+});
+
+test('compareWithRecord: a newer version being read in, compared by section before anything is kept', () => {
+  const claims = [{ source: 'DPA v3', section: '§4.2', text: 'EU only' }, { source: 'DPA v3', section: '§8.3', text: '30 days' }, { source: 'SLA', text: 'x' }];
+  const read = [{ section: '4.2', text: 'EU or UK' }, { section: 'Section 10', text: 'AI' }];
+  assert.equal(compareWithRecord('DPA v4', read, claims), 'Compared with DPA v3 on record, DPA v4 changes 4.2; adds Section 10; drops §8.3.');
+  assert.equal(compareWithRecord('DPA v4', [{ section: '§4.2', text: 'EU  only' }, { section: '§8.3', text: '30 days' }], claims), 'Compared with DPA v3 on record, DPA v4 changes no promise.');
+  assert.equal(compareWithRecord('DPA v2', read, claims), null);
+  assert.equal(compareWithRecord('Trust Center', read, claims), null);
 });

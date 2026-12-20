@@ -1,7 +1,7 @@
 // The Benar page: register of promises and customers, imports, exports, questionnaires and sample data.
 import { getAppContext, route } from '@forge/api';
 import { kvs } from '@forge/kvs';
-import { CLAIMS_SCHEMA, ANSWERS_SCHEMA, CONFLICTS_SCHEMA, verifyConflicts, rollout, rolloutWithoutNames, exposure, isOpen, isHeld, isLive, statusLabel, impact, shipping, standing, claimStanding, customersFromCsv, toCsv, adfToText, norm, sealHash, verifySeals, flagdConfig, regoPolicy, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, RENEWAL_HEAD, contractDiff, customerStatement, renewalsDue } from './check.js';
+import { CLAIMS_SCHEMA, ANSWERS_SCHEMA, CONFLICTS_SCHEMA, verifyConflicts, rollout, rolloutWithoutNames, exposure, isOpen, isHeld, isLive, statusLabel, impact, shipping, standing, claimStanding, customersFromCsv, toCsv, adfToText, norm, sealHash, verifySeals, flagdConfig, regoPolicy, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, RENEWAL_HEAD, contractDiff, customerStatement, renewalsDue, compareWithRecord } from './check.js';
 import { SAMPLE_CLAIMS, SAMPLE_CUSTOMERS, SAMPLE_ISSUES } from './sample.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
@@ -260,13 +260,16 @@ export async function extractClaims(text, source, pageId) {
     { role: 'user', content: JSON.stringify(part) },
   ], 'claims', CLAIMS_SCHEMA, 6000)));
   const body = norm(all);
-  const known = (await listClaims()).map((c) => norm(c.text));
+  const claims = await listClaims();
+  const known = claims.map((c) => norm(c.text));
   const seen = new Set();
-  const candidates = replies.flatMap((r) => r.raw)
-    .filter((c) => c.text && body.includes(norm(c.text)) && !known.some((k) => k.includes(norm(c.text))) && !seen.has(norm(c.text)) && seen.add(norm(c.text)))
+  // Every promise found word for word in the text, before the ones already on record are left out.
+  const found = replies.flatMap((r) => r.raw)
+    .filter((c) => c.text && body.includes(norm(c.text)) && !seen.has(norm(c.text)) && seen.add(norm(c.text)))
     .map((c) => ({ text: String(c.text), section: String(c.section || ''), topic: String(c.topic || ''), source, ...(pageId ? { pageId } : {}) }));
+  const candidates = found.filter((c) => !known.some((k) => k.includes(norm(c.text))));
   const read = Math.min(all.length, (parts.length - 1) * (PART - OVERLAP) + PART);
-  return { candidates, unread: all.length > read ? Math.round(((all.length - read) / all.length) * 100) : 0 };
+  return { candidates, compared: compareWithRecord(source, found, claims), unread: all.length > read ? Math.round(((all.length - read) / all.length) * 100) : 0 };
 }
 
 async function pdfText(bytes) {

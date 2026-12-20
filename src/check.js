@@ -660,7 +660,9 @@ const renewsLine = (day, today) => {
 const versioned = (s) => /^(.*?)\s+v(\d+)$/i.exec(s || '');
 export function contractDiff(documents, claims) {
   const sources = [...new Set(claims.map((c) => c.source))].map(versioned).filter(Boolean);
-  const of = (src) => new Map(claims.filter((c) => c.source === src).map((c) => [c.section || norm(c.text), c]));
+  // "§4.2", "4.2" and "Section 4.2" are the same section.
+  const key = (c) => (c.section ? norm(c.section).replace(/^(§|section|clause|article|art\.)\s*/, '') : norm(c.text));
+  const of = (src) => new Map(claims.filter((c) => c.source === src).map((c) => [key(c), c]));
   const label = (k, c) => c.section || `"${c.text.slice(0, 40)}${c.text.length > 40 ? '…' : ''}"`;
   return (documents || []).map(versioned).filter(Boolean).flatMap(([doc, name, v]) => {
     const newer = sources.filter((s) => s[1].toLowerCase() === name.toLowerCase() && Number(s[2]) > Number(v)).sort((a, b) => b[2] - a[2])[0];
@@ -675,9 +677,18 @@ export function contractDiff(documents, claims) {
     }];
   });
 }
-export function diffSentence(d) {
-  const parts = [d.changed.length && `changes ${d.changed.join(', ')}`, d.added.length && `adds ${d.added.join(', ')}`, d.dropped.length && `drops ${d.dropped.join(', ')}`].filter(Boolean);
-  return `${d.to} is on record: moving them from ${d.from} ${parts.length ? parts.join('; ') : 'changes no promise'}.`;
+const diffParts = (d) => [d.changed.length && `changes ${d.changed.join(', ')}`, d.added.length && `adds ${d.added.join(', ')}`, d.dropped.length && `drops ${d.dropped.join(', ')}`].filter(Boolean).join('; ') || 'changes no promise';
+export const diffSentence = (d) => `${d.to} is on record: moving them from ${d.from} ${diffParts(d)}.`;
+
+// A document being read in, named like a newer version of one on record ("DPA v4" when "DPA v3" is):
+// what it changes, before any of its promises is kept. No extra model call: it uses what was read.
+export function compareWithRecord(source, read, claims) {
+  const v = versioned(source);
+  const older = v && [...new Set(claims.map((c) => c.source))].map(versioned)
+    .filter((s) => s && s[1].toLowerCase() === v[1].toLowerCase() && Number(s[2]) < Number(v[2])).sort((a, b) => b[2] - a[2])[0];
+  if (!older) return null;
+  const [d] = contractDiff([older[0]], [...claims.filter((c) => c.source === older[0]), ...read.map((c) => ({ ...c, source }))]);
+  return d ? `Compared with ${d.from} on record, ${d.to} ${diffParts(d)}.` : null;
 }
 
 // For the Monday digest: customers renewing within `days` who signed a promise with an owner, one line per customer

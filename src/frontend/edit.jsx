@@ -185,6 +185,7 @@ function AddPromises({ reload }) {
           <Stack space="space.100">
             <Heading size="small">{found.candidates.length ? `Found ${found.candidates.length} ${found.candidates.length === 1 ? "promise" : "promises"}. Keep the ones that count.` : 'No new promises to add from that text.'}</Heading>
             {found.unread || found.unreadPages ? <SectionMessage appearance="warning"><Text>{unreadNote(found)}</Text></SectionMessage> : null}
+            {found.compared ? <SectionMessage appearance="information"><Text>{found.compared}</Text></SectionMessage> : null}
             {found.candidates.map((c) => (
               <Inline key={c.text} space="space.100" alignBlock="center" spread="space-between">
                 <Text>{`${c.section ? `${c.section} · ` : ''}${c.text}`}</Text>
