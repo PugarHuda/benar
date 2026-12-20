@@ -141,6 +141,9 @@ export async function checkIssue(issueKey, { force = false, actor } = {}) {
   const wait = async (why) => {
     if (checked && prev.claimsVersion === version) return prev; // only a comment is new; the checked text still stands
     state = { ...(same ? prev : state), hash: null, waiting: hash, note: `${why} The workflow gate stays closed until this work item is checked.` };
+    // No AI to spare: show what the rules alone see (regions, vendors, TLS), as notes that do not count as findings.
+    if (!state.findings?.length) state.findings = applyRules([], claims, issue.text).map((f) => ({ ...f, beforeAI: true }));
+    if (state.findings.some((f) => f.ruleOnly)) state.note += ' Until then, the rules alone found what is listed below.';
     await putState(state);
     return state; // issue property keeps pending: true
   };

@@ -413,6 +413,7 @@ test('the policy export carries only promises with limits, and its patterns are 
   assert.match(rego, /"prefix": "datadog_"/);
   assert.match(regoPolicy([{ ...claims[0], owner: 'acc-1' }], '2027-01-01T00:00:00Z', { 'acc-1': 'Dana Kim' }), /"source": "DPA §4 \(owner: Dana Kim\)"/);
   assert.match(regoPolicy(claims, '2027-01-01T00:00:00Z', {}, { [claims[0].id]: 10 }), /Signed by 10 customers\."/);
+  assert.match(regoPolicy(claims, "2027-01-01T00:00:00Z", {}, {}, "https://x.atlassian.net/jira/apps/a/e"), /In Jira: https:\/\/x\.atlassian\.net\/jira\/apps\/a\/e"/);
   assert.equal((rego.match(/^breaks contains \{"warn": p\.warn, "msg": msg\} if/gm) || []).length, 5);
   assert.match(rego, /^deny contains b\.msg if \{\n\tsome b in breaks\n\tnot b\.warn\n\}/m);
   assert.match(rego, /^warn contains b\.msg if \{\n\tsome b in breaks\n\tb\.warn\n\}/m);

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import ForgeReconciler, { Inline, Label, Lozenge, SectionMessage, Select, Spinner, Stack, Text, useConfig } from '@forge/react';
+import ForgeReconciler, { Inline, Label, Link, Lozenge, SectionMessage, Select, Spinner, Stack, Text, useConfig, useProductContext } from '@forge/react';
 import { invoke } from '@forge/bridge';
 
 const STANDING = {
@@ -25,6 +25,7 @@ function Config() {
 
 function App() {
   const config = useConfig();
+  const site = useProductContext()?.siteUrl || '';
   const source = config?.source?.value || config?.source;
   const [doc, setDoc] = useState(null);
   const [error, setError] = useState(null);
@@ -48,6 +49,7 @@ function App() {
           </Inline>
           <Text>{p.text}</Text>
           {p.open ? <Text size="small">{`${p.open} open work item${p.open === 1 ? '' : 's'} in Jira would make this untrue if shipped as planned.`}</Text> : null}
+          {p.items?.map((i) => <Text key={i.key} size="small"><Link href={`${site}/browse/${i.key}`} openNewTab>{i.key}</Link> {i.summary}</Text>)}
         </Stack>
       ))}
     </Stack>

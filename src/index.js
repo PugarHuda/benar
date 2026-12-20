@@ -54,7 +54,10 @@ resolver.define('answerRequest', async ({ payload, context }) => {
 });
 
 // ---------- Benar page ----------
-resolver.define('registerView', () => register.registerView());
+// ponytail: the app id from manifest.yml; the Benar page is /jira/apps/<app id>/<environment id>.
+const APP_ID = '11b59eba-5b6c-41e2-a931-9ca3da5fb665';
+const benarPage = (c) => (c?.siteUrl && c?.environmentId ? `${c.siteUrl}/jira/apps/${APP_ID}/${c.environmentId}` : '');
+resolver.define('registerView', ({ context }) => register.registerView(benarPage(context)));
 resolver.define('listProjects', () => register.listProjects());
 resolver.define('answerQuestionnaire', ({ payload }) => register.answerQuestionnaire(payload.text));
 

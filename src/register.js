@@ -70,7 +70,7 @@ export async function endPromises(day = today()) {
 // ---------- page ----------
 const DAY = 86400000;
 
-export async function registerView() {
+export async function registerView(page = '') {
   const [claims, customers, all, admin, used, bench, history, conflicts, ended, gateMode, failures, revising] = await Promise.all([
     listClaims(), listCustomers(), listStates(), isAdmin(), usedToday(), kvs.get('bench:latest'), entriesByPrefix('history:'), kvs.get('conflicts:latest'), entriesByPrefix('ended:'), kvs.get('gate:mode'), failuresToday(), entriesByPrefix('revise:'),
   ]);
@@ -110,7 +110,7 @@ export async function registerView() {
     ended: ended.map((e) => ({ id: e.value.id, text: e.value.text, source: `${e.value.source} ${e.value.section || ''}`.trim(), until: e.value.until })).sort((a, b) => b.until.localeCompare(a.until)),
     isAdmin: admin,
     gateMode: gateMode === 'warn' ? 'warn' : 'hold',
-    policy: claims.some((c) => c.regions?.length || c.vendors?.length || c.minTls) ? regoPolicy(claims, undefined, await ownerNames(claims), Object.fromEntries(claims.map((c) => [c.id, exposure([c.id], claims, customers).count]))) : null,
+    policy: claims.some((c) => c.regions?.length || c.vendors?.length || c.minTls) ? regoPolicy(claims, undefined, await ownerNames(claims), Object.fromEntries(claims.map((c) => [c.id, exposure([c.id], claims, customers).count])), page) : null,
     agents: claims.length ? agentsFile(claims) : null,
     items,
     atRisk: hideNames(exposure(openIds, claims, customers), admin),
@@ -334,8 +334,11 @@ export async function documentStatus(source) {
   const issues = await fetchIssues(states.map((s) => s.issueKey), 'app');
   const live = states.filter((s) => isLive(s, issues.get(s.issueKey)));
   const last = all.map((s) => s.checkedAt).filter(Boolean).sort().pop() || null;
-  return { found: true, source, lastCheckedAt: last, promises: mine.map((c) => ({ id: c.id, text: c.text, section: c.section, topic: c.topic, standing: claimStanding(c.id, live), open: live.filter((st) => st.findings.some((f) => f.claimId === c.id && isOpen(f))).length })) };
-  // ponytail: a count, not the work items: readers of the page may have no access to them in Jira.
+  const openKeys = (c) => live.filter((st) => st.findings.some((f) => f.claimId === c.id && isOpen(f))).map((st) => st.issueKey);
+  // Every reader sees the count. Only the work items the reader can open in Jira are named; a reader without Jira access sees none.
+  const keys = [...new Set(mine.flatMap(openKeys))];
+  const seen = keys.length ? await fetchIssues(keys, 'user').catch(() => new Map()) : new Map();
+  return { found: true, source, lastCheckedAt: last, promises: mine.map((c) => ({ id: c.id, text: c.text, section: c.section, topic: c.topic, standing: claimStanding(c.id, live), open: openKeys(c).length, items: openKeys(c).filter((k) => seen.has(k)).map((k) => ({ key: k, summary: seen.get(k).summary })) })) };
 }
 
 // ---------- promises that contradict each other ----------

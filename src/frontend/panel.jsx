@@ -44,7 +44,7 @@ function Finding({ f, onDecide, onReopen, onAnswer, busy }) {
         <Text>{f.why}</Text>
         {f.question ? <Text><Strong>To settle it:</Strong> {f.question}</Text> : null}
         {f.needsReview ? <Text color="color.text.subtle" size="small">Benar could not find the quoted words, so a person has to confirm this one.</Text> : null}
-        {f.verdict === 'unsure' && !f.needsReview ? <Text color="color.text.subtle" size="small">{f.ruleOnly ? 'Found by a rule, not by the model. It does not block the work item.' : 'Benar could not find the quoted words, so it does not block on this one.'}</Text> : null}
+        {f.verdict === 'unsure' && !f.needsReview ? <Text color="color.text.subtle" size="small">{f.ruleOnly && f.beforeAI ? 'Found by a rule while the AI check waits. The AI check decides whether it holds the work item.' : f.ruleOnly ? 'Found by a rule, not by the model. It does not block the work item.' : 'Benar could not find the quoted words, so it does not block on this one.'}</Text> : null}
         {f.exposure.count ? (
           <Text size="small" color="color.text.subtle">
             {plural(f.exposure.count, 'customer')} signed this{worth(f.exposure.arr)} · longest notice {f.exposure.noticeDays} days
