@@ -389,7 +389,7 @@ export function Customers({ data, reload }) {
         <TextArea aria-label="CSV text" placeholder={'Name,Annual value,Notice days,Documents,Terms,Renewal date\nAcme,120000,30,DPA v3; Trust Center,C02=60,2027-03-31'} key={round} defaultValue={csv} onChange={(e) => setCsv(e.target.value)} />
         <Inline><Button isDisabled={busy || !csv.trim()} onClick={() => run(csv)}>Import</Button></Inline>
         {result?.errors.length ? <SectionMessage appearance="error" title="Nothing was imported"><Text>{result.errors.join(' ')}</Text></SectionMessage> : null}
-        {result?.saved ? <SectionMessage appearance={result.unknown.length ? 'warning' : 'success'} title={`${result.saved} customers imported`}><Text>{result.unknown.length ? `No promise comes from: ${result.unknown.join(', ')}. Check the spelling of those document names.` : 'All their documents match promises on record.'}</Text></SectionMessage> : null}
+        {result?.saved ? <SectionMessage appearance={result.unknown.length ? 'warning' : 'success'} title={`${result.saved} ${result.saved === 1 ? "customer" : "customers"} imported`}><Text>{result.unknown.length ? `No promise comes from: ${result.unknown.join(', ')}. Check the spelling of those document names.` : 'All their documents match promises on record.'}</Text></SectionMessage> : null}
       </Stack>
     </Stack>
   );
