@@ -545,8 +545,13 @@ test('upgradeEffect: held work against the new wording, by its limits', () => {
   const live = [held('K-1', 'A', ['us-east-1']), held('K-2', 'A', ['London (eu-west-2, europe-west2, uksouth)']), held('K-3', 'C'),
     { issueKey: 'K-4', findings: [{ claimId: 'A', verdict: 'breaks', rule: ['us-east-1'], decision: { type: 'not_affected' } }] }];
   const [d] = contractDiff(['DPA v3'], claims);
-  assert.equal(upgradeEffect(d, claims, live), 'Moving them to DPA v4 still breaks K-1 (§4.2: us-east-1); would no longer hold K-2 (§4.2) for them; needs a fresh check of K-3 (§6.1), held by the AI check alone.');
+  assert.equal(upgradeEffect(d, claims, live), 'Moving them to DPA v4 still breaks K-1 (§4.2: us-east-1); would no longer hold K-2 (§4.2) for them; needs a fresh check of K-3 (§6.1) against the new wording.');
   assert.equal(upgradeEffect(d, claims, []), '');
+  // The check that ran when v4 was added: K-3 breaks the new §6.1 too; K-5 breaks the §10 that v4 adds.
+  const more = [...claims, { id: 'E', source: 'DPA v4', section: '§10', text: 'no training on Customer Data' }];
+  const checked = [held('K-1', 'A', ['us-east-1']), { issueKey: 'K-3', findings: [{ claimId: 'C', verdict: 'breaks' }, { claimId: 'D', verdict: 'breaks' }] }, held('K-5', 'E')];
+  const [d2] = contractDiff(['DPA v3'], more);
+  assert.equal(upgradeEffect(d2, more, checked), 'Moving them to DPA v4 still breaks K-1 (§4.2: us-east-1), K-3 (§6.1); adds a promise that K-5 (§10) would break.');
 });
 
 test('contractDiff: promises without a section pair up by topic when it is unique in the document', () => {

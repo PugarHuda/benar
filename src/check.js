@@ -685,28 +685,35 @@ export function contractDiff(documents, claims) {
 const diffParts = (d) => [d.changed.length && `changes ${d.changed.join(', ')}`, d.added.length && `adds ${d.added.join(', ')}`, d.dropped.length && `drops ${d.dropped.join(', ')}`].filter(Boolean).join('; ') || 'changes no promise';
 export const diffSentence = (d) => `${d.to} is on record: moving them from ${d.from} ${diffParts(d)}.`;
 
-// What moving a customer to the newer version does to work held now by a section whose wording changes. Decided by the
-// promise's limits where the new wording has them (the work's region, vendor or TLS version against them); work held by
-// the model alone needs a check against the new wording. ponytail: limits only, no model call.
+// What moving a customer to the newer version does to open work. For a section whose wording changes: the work's region,
+// vendor or TLS version against the new wording's limits, then the check of open work that ran when the new version
+// was added to the register; what neither settles needs a fresh check. For a section the new version adds: the work
+// that check found breaking it. ponytail: no model call here, it reads what was already decided.
 export function upgradeEffect(d, claims, live) {
   const before = byPlace(claims.filter((c) => c.source === d.from));
   const after = byPlace(claims.filter((c) => c.source === d.to));
   const ctx = { vendor: vendorPattern(claims) };
-  const still = []; const freed = []; const check = [];
-  for (const [k, old] of before) {
-    const nu = after.get(k);
-    if (!nu || norm(nu.text) === norm(old.text)) continue;
+  const holds = (st, id) => st.findings.some((x) => x.claimId === id && isOpen(x));
+  const still = []; const freed = []; const check = []; const added = [];
+  for (const [k, nu] of after) {
+    const old = before.get(k);
     const at = nu.section || k;
+    if (!old) { added.push(...live.filter((st) => holds(st, nu.id)).map((st) => `${st.issueKey} (${at})`)); continue; }
+    if (norm(nu.text) === norm(old.text)) continue;
     for (const st of live) {
       const f = st.findings.find((x) => x.claimId === old.id && isOpen(x));
       if (!f) continue;
-      if (!f.rule?.length || !LIMITS.some((l) => !l.onlyConfirms && l.on(nu))) { check.push(`${st.issueKey} (${at})`); continue; }
-      const hits = limitHits(nu, f.rule.map((h) => h.replace(/\s*\(.*\)$/, '')).join('; '), ctx).filter((x) => !x.l.onlyConfirms).flatMap((x) => x.hits);
-      (hits.length ? still : freed).push(hits.length ? `${st.issueKey} (${at}: ${hits[0]})` : `${st.issueKey} (${at})`);
+      const ruled = f.rule?.length && LIMITS.some((l) => !l.onlyConfirms && l.on(nu))
+        // "London (eu-west-2, …)" is read as London again
+        ? limitHits(nu, f.rule.map((h) => h.replace(/\s*\(.*\)$/, '')).join('; '), ctx).filter((x) => !x.l.onlyConfirms).flatMap((x) => x.hits) : null;
+      if (ruled?.length) still.push(`${st.issueKey} (${at}: ${ruled[0]})`);
+      else if (holds(st, nu.id)) still.push(`${st.issueKey} (${at})`);
+      else if (ruled) freed.push(`${st.issueKey} (${at})`);
+      else check.push(`${st.issueKey} (${at})`);
     }
   }
   const parts = [still.length && `still breaks ${still.join(', ')}`, freed.length && `would no longer hold ${freed.join(', ')} for them`,
-    check.length && `needs a fresh check of ${check.join(', ')}, held by the AI check alone`].filter(Boolean);
+    added.length && `adds a promise that ${added.join(', ')} would break`, check.length && `needs a fresh check of ${check.join(', ')} against the new wording`].filter(Boolean);
   return parts.length ? `Moving them to ${d.to} ${parts.join('; ')}.` : '';
 }
 
