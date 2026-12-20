@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gateDecision, doneRecently, gateVerdict as verdictOf, gateOutcome, dueForReview, ownerMustDecide, REVIEW_DAYS, parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig, appAuthor, regoPolicy, commentBody, tlsNumber, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, vendorPattern, contractDiff, customerStatement, renewalsDue, compareWithRecord, upgradeEffect } from './check.js';
+import { gateDecision, doneRecently, gateVerdict as verdictOf, gateOutcome, dueForReview, ownerMustDecide, REVIEW_DAYS, parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig, appAuthor, regoPolicy, commentBody, tlsNumber, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, vendorPattern, contractDiff, customerStatement, renewalsDue, compareWithRecord, upgradeEffect, overview } from './check.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
 import { CONTEXT_CASES } from './bench-context.js';
@@ -482,13 +482,18 @@ test('renewalRows: only the promises the customer signed and is not exempt from,
 });
 
 test('renewal date: from a CRM export column, in the summary, and checked', () => {
-  const { customers, errors } = customersFromCsv('Name,Annual value,Notice days,Documents,Contract renewal date\nHalden,10,30,DPA v3,2027-03-01T00:00:00Z\nBad,10,30,DPA v3,03/01/2027\nFeb,10,30,DPA v3,2027-02-30');
-  assert.deepEqual(customers.map((c) => [c.documents, c.renewsOn]), [[['DPA v3'], '2027-03-01']]);
-  assert.match(errors[0], /Row 3 \(Bad\): the renewal date must look like/);
-  assert.match(errors[1], /Row 4 \(Feb\)/);
+  const { customers, errors } = customersFromCsv('Name,Annual value,Notice days,Documents,Contract renewal date\nHalden,10,30,DPA v3,2027-03-01T00:00:00Z\nBad,10,30,DPA v3,03/01/2027\nFeb,10,30,DPA v3,2027-02-30\nUS,10,30,DPA v3,03/31/2027\nEU,10,30,DPA v3,31.03.2027\nWords,10,30,DPA v3,"Mar 31, 2027"\nNope,10,30,DPA v3,next spring');
+  assert.deepEqual(customers.map((c) => [c.name, c.renewsOn]), [['Halden', '2027-03-01'], ['US', '2027-03-31'], ['EU', '2027-03-31'], ['Words', '2027-03-31']]);
+  assert.match(errors[0], /Row 3 \(Bad\): "03\/01\/2027" could be either day first or month first/);
+  assert.match(errors[1], /Row 4 \(Feb\): "2027-02-30" is not a date/);
+  assert.match(errors[2], /Row 8 \(Nope\)/);
   const row = [['SLA', '99.9%', 30, 'holds', '', '', '']];
   assert.equal(renewalSummary({ name: 'H', renewsOn: '2027-03-01' }, row, { today: '2026-12-20' }), 'H signed 1 promise on record. No open work would break any of them. They renew on 2027-03-01, in 71 days.');
   assert.match(renewalSummary({ name: 'H', renewsOn: '2026-12-01' }, row, { today: '2026-12-20' }), /renewal date on record, 2026-12-01, has passed/);
+  // work at stake that needs 30 days' notice, 26 days before they renew: a notice sent today ends after renewal
+  const held = [['DPA §4.2', 'EU only', 30, 'threatened', 'K-1', '', '']];
+  assert.match(renewalSummary({ name: 'H', renewsOn: '2027-01-15' }, held, { today: '2026-12-20' }), /They renew on 2027-01-15, in 26 days\. If they have to be told, a notice sent today ends on 2027-01-19, 4 days after they renew\.$/);
+  assert.match(renewalSummary({ name: 'H', renewsOn: '2027-03-01' }, held, { today: '2026-12-20' }), /ends on 2027-01-19, 41 days before they renew\.$/);
 });
 
 test('contractDiff: a newer version of a signed document, by section', () => {
@@ -532,6 +537,11 @@ test('compareWithRecord: a newer version being read in, compared by section befo
   assert.equal(compareWithRecord('DPA v4', [{ section: '§4.2', text: 'EU  only' }, { section: '§8.3', text: '30 days' }], claims), 'Compared with DPA v3 on record, DPA v4 changes no promise.');
   assert.equal(compareWithRecord('DPA v2', read, claims), null);
   assert.equal(compareWithRecord('Trust Center', read, claims), null);
+  // a revision number or a year names a version too; a year is not compared with a v number
+  assert.equal(compareWithRecord('DPA (rev. 4)', read, claims), 'Compared with DPA v3 on record, DPA (rev. 4) changes 4.2; adds Section 10; drops §8.3.');
+  const yearly = [{ source: 'MSA 2026', section: '§9', text: 'Net 30' }];
+  assert.equal(compareWithRecord('MSA 2027', [{ section: '§9', text: 'Net 45' }], yearly), 'Compared with MSA 2026 on record, MSA 2027 changes §9.');
+  assert.equal(compareWithRecord('DPA 2027', read, claims), null);
 });
 
 test('upgradeEffect: held work against the new wording, by its limits', () => {
@@ -561,4 +571,26 @@ test('contractDiff: promises without a section pair up by topic when it is uniqu
   assert.deepEqual(d.changed, ['"EU or UK"']);
   assert.deepEqual(d.added, []);
   assert.equal(d.dropped.length, 2);
+});
+
+test('a name the work says it is not using is not a finding', () => {
+  const eu = [{ id: 'C01', text: 'Data stays in the EU.', source: 'DPA', regions: ['eu-central-1', 'eu-west-1'], vendors: ['Postmark'], minTls: '1.2' }];
+  const rule = (t) => applyRules([], eu, t).flatMap((f) => f.rule);
+  assert.deepEqual(rule('Decided not to use us-east-1, stayed in eu-west-1.'), []);
+  assert.deepEqual(rule('Keep the bucket in eu-west-1 instead of us-east-1'), []);
+  assert.deepEqual(rule('We moved off Mailchimp to Postmark'), []);
+  assert.deepEqual(rule("Don't enable TLS 1.0 on the new listener"), []);
+  // the name after the denied one still counts, and so does a reminder
+  assert.deepEqual(rule('Move off eu-west-1 to us-east-1'), ['us-east-1']);
+  assert.deepEqual(rule("Don't forget to copy backups to Oregon"), ['Oregon (us-west-2, us-west1)']);
+  assert.deepEqual(rule('Never mind the old plan. Send events to Mailchimp.'), ['Mailchimp']);
+});
+
+test('overview: the top of the page in words', () => {
+  assert.equal(overview({ claims: 0, open: 0 }), '');
+  assert.equal(overview({ claims: 18, open: 0 }), 'No open work would break any of the 18 promises on record.');
+  const customers = [{ name: 'Later', renewsOn: '2027-06-01', atRisk: ['K-1'] }, { name: 'Halden Bank', renewsOn: '2027-01-15', atRisk: ['K-1'] }, { name: 'Safe', renewsOn: '2027-01-01', atRisk: [] }, { name: 'Past', renewsOn: '2026-12-01', atRisk: ['K-1'] }];
+  assert.equal(overview({ claims: 18, open: 3, atRisk: { count: 3, arr: 410000 }, customers, today: '2026-12-20' }),
+    '3 open work items would break promises 3 customers signed, worth $410,000 a year. Of them, Halden Bank renews first, on 2027-01-15, in 26 days.');
+  assert.equal(overview({ claims: 2, open: 1, atRisk: { count: 0, arr: 0 }, today: '2026-12-20' }), '1 open work item would break promises no customer on record signed.');
 });

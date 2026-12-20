@@ -1,7 +1,7 @@
 // The Benar page: register of promises and customers, imports, exports, questionnaires and sample data.
 import { getAppContext, route } from '@forge/api';
 import { kvs } from '@forge/kvs';
-import { CLAIMS_SCHEMA, ANSWERS_SCHEMA, CONFLICTS_SCHEMA, verifyConflicts, rollout, rolloutWithoutNames, exposure, isOpen, isHeld, isLive, statusLabel, impact, shipping, standing, claimStanding, customersFromCsv, toCsv, adfToText, norm, sealHash, verifySeals, flagdConfig, regoPolicy, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, RENEWAL_HEAD, contractDiff, customerStatement, renewalsDue, compareWithRecord, upgradeEffect } from './check.js';
+import { CLAIMS_SCHEMA, ANSWERS_SCHEMA, CONFLICTS_SCHEMA, verifyConflicts, rollout, rolloutWithoutNames, exposure, isOpen, isHeld, isLive, statusLabel, impact, shipping, standing, claimStanding, customersFromCsv, toCsv, adfToText, norm, sealHash, verifySeals, flagdConfig, regoPolicy, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, RENEWAL_HEAD, contractDiff, customerStatement, renewalsDue, compareWithRecord, upgradeEffect, overview } from './check.js';
 import { SAMPLE_CLAIMS, SAMPLE_CUSTOMERS, SAMPLE_ISSUES } from './sample.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
@@ -110,6 +110,7 @@ export async function registerView() {
     agents: claims.length ? agentsFile(claims) : null,
     items,
     atRisk: hideNames(exposure(openIds, claims, customers)),
+    summary: overview({ claims: claims.length, open: items.filter((s) => s.open).length, atRisk: exposure(openIds, claims, customers), customers: admin ? customers.map((c) => ({ ...c, ...perCustomer.get(c.id) })) : [], today: today() }),
     standing: standing(claims, live),
     history: history.map((h) => h.value).sort((a, b) => a.day.localeCompare(b.day)),
     bench: bench || null,

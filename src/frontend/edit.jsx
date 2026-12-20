@@ -317,7 +317,7 @@ export function Promises({ data, reload }) {
   );
 }
 
-const CSV_HELP = 'Columns: name, annual value, notice days, documents (separate with ;), and optionally terms, e.g. C02=60; C13=exempt, and a renewal date such as 2027-03-31. An account export from Salesforce or HubSpot works once its columns carry these names. A customer with the same name is updated; columns the file does not have keep what was on record.';
+const CSV_HELP = 'Columns: name, annual value, notice days, documents (separate with ;), and optionally terms, e.g. C02=60; C13=exempt, and a renewal date such as 2027-03-31 (31 Mar 2027 and 03/31/2027 work too). An account export from Salesforce or HubSpot works once its columns carry these names. A customer with the same name is updated; columns the file does not have keep what was on record.';
 const fromBase64 = (b64) => new TextDecoder().decode(Uint8Array.from(atob(String(b64).split(',').pop()), (c) => c.charCodeAt(0)));
 const terms = (t, claims) => Object.entries(t || {}).map(([id, v]) => {
   const c = claims.find((x) => x.id === id);

@@ -115,6 +115,7 @@ function App() {
         <Stat label="Customers affected" value={String(data.atRisk.count)} />
         <Stat label="Contract value at risk" value={money(data.atRisk.arr)} tone={data.atRisk.arr ? 'color.text.danger' : undefined} />
       </Inline>
+      {data.summary ? <Text>{data.summary}</Text> : null}
       {data.isAdmin ? <StartHere data={data} /> : null}
       {data.isAdmin ? <Sample hasData={data.claims.length > 0} reload={reload} refresh={refresh} projects={projects} /> : null}
       <Tabs id="benar-tabs">

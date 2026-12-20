@@ -239,6 +239,22 @@ export function exposure(claimIds, claims, customers) {
 // ---------- rules: checks that need no model ----------
 const REGION = /\b(?:us|eu|europe|ap|asia|sa|southamerica|northamerica|ca|me|af|il|australia)-(?:gov-)?(?:north|south|east|west|central)[a-z]*-?\d\b|\b(?:east|west|north|south|central)(?:us|europe|asia)\d?\b/gi;
 export const regionsIn = (text) => [...new Set((String(text || '').match(REGION) || []).map((r) => r.toLowerCase()))];
+// "Decided not to use us-east-1", "instead of Mailchimp", "moved off eu-west-1": a name the work says it is not using.
+// Looks back at most six words, and no further than the clause start or the previous match, so "move off eu-west-1 to
+// us-east-1" still names us-east-1.
+// ponytail: a phrase list, not understanding; "us-east-1 is not used" (said after the name) still counts. Add phrases as they turn up.
+const NOT = /\b(?:not|never|no longer|(?:do|does|did|wo|ca|should|must|is|are|was|were)n['’]t|cannot|instead of|rather than|away from|(?:mov|migrat|switch)\w* off)\b(?!\s+(?:forget|fail|miss|only|just)\b)/i;
+export function stated(text, re) {
+  const t = String(text || '');
+  const out = [];
+  let prev = 0;
+  for (const m of t.matchAll(re)) {
+    const from = Math.max(prev, t.slice(0, m.index).search(/[^.;:!?\n,]*$/));
+    if (!NOT.test(t.slice(from, m.index).split(/\s+/).slice(-7).join(' '))) out.push(m[0]);
+    prev = m.index + m[0].length;
+  }
+  return out;
+}
 // What people write instead of the region id. A place can hold a region of several clouds, so a mention of it is
 // allowed when any of them is: "Frankfurt" is fine for a promise that lists eu-central-1 or europe-west3.
 // ponytail: the big three clouds' best-known places; add a place when a team writes one we miss
@@ -256,13 +272,13 @@ const PLACES = [
   ['Jakarta', 'ap-southeast-3 asia-southeast2 indonesiacentral'], ['Tokyo', 'ap-northeast-1 asia-northeast1 japaneast'],
   ['Osaka', 'ap-northeast-3 asia-northeast2 japanwest'], ['Seoul', 'ap-northeast-2 asia-northeast3 koreacentral'],
   ['Hong Kong', 'ap-east-1 asia-east2 eastasia'], ['Taiwan', 'asia-east1'],
-].map(([re, ids]) => [new RegExp(`\\b(?:${re})\\b`, 'i'), ids.split(' ')]);
+].map(([re, ids]) => [new RegExp(`\\b(?:${re})\\b`, 'gi'), ids.split(' ')]);
 // Every region a text names, as { id, ids, said }: "Ohio" is us-east-2 (or GCP's us-east5).
 export const regionMentions = (text) => {
-  const found = regionsIn(text).map((id) => ({ id, ids: [id], said: id }));
+  const found = [...new Set(stated(text, REGION).map((r) => r.toLowerCase()))].map((id) => ({ id, ids: [id], said: id }));
   for (const [re, ids] of PLACES) {
-    const m = String(text || '').match(re);
-    if (m && !found.some((x) => ids.includes(x.id))) found.push({ id: ids[0], ids, said: `${m[0]} (${ids.join(', ')})` });
+    const [m] = stated(text, re);
+    if (m && !found.some((x) => ids.includes(x.id))) found.push({ id: ids[0], ids, said: `${m} (${ids.join(', ')})` });
   }
   return found;
 };
@@ -272,7 +288,7 @@ export const daysIn = (text) => [...String(text || '').matchAll(/\b(\d+(?:\.\d+)
   .map((m) => ({ text: m[0], days: (Number(m[1]) || 1) * PER_DAY[m[2].toLowerCase()] }));
 // Also cloud policy names: ELBSecurityPolicy-TLS-1-0-2015-04, ELBSecurityPolicy-TLS13-1-2-2021-06, TLSv1.2_2021, TLSv1_2016.
 const TLS = /\b(?:TLS|SSL)[\s_-]?v?\d+(?:[._-]\d+)*/gi;
-const tlsIn = (text) => [...new Set(String(text || '').match(TLS) || [])];
+const tlsIn = (text) => [...new Set(stated(text, TLS))];
 // The lowest version a name allows. "TLS13-1-2" is TLS 1.3 with 1.2 as the floor; a 4-digit group is a year, not a version.
 export const tlsNumber = (t) => {
   if (/ssl/i.test(t)) return 0;
@@ -288,7 +304,7 @@ const VENDORS = 'Airtable,Algolia,Amplitude,Anthropic,Auth0,Braze,BrowserStack,B
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export const vendorPattern = (claims = []) => new RegExp(`\\b(?:${[...new Set([...VENDORS, ...claims.flatMap((c) => c.vendors || []).map((v) => String(v).trim()).filter((v) => v.length > 1)])].map(esc).join('|')})\\b`, 'g');
 const VENDOR = vendorPattern();
-const vendorsIn = (text, re = VENDOR) => [...new Set(String(text || '').match(re) || [])];
+const vendorsIn = (text, re = VENDOR) => [...new Set(stated(text, re))];
 
 // What a promise can state as a plain limit. A limit that names something specific can speak up on its own;
 // a number of days is too common in ordinary work items, so it only backs up a finding of the model.
@@ -647,8 +663,25 @@ export function renewalSummary(customer, rows, { today, diffs = [], upgrades = [
     told.length ? `Being told about: ${list(told, 5)}.` : '',
     customer.noticeDays ? `Their notice period is ${plural(customer.noticeDays, 'day')}.` : '',
     renewsLine(customer.renewsOn, today),
+    noticeLine(customer.renewsOn, today, Math.max(0, ...at.map((r) => Number(r[2]) || 0))),
     ...diffs.map(diffSentence), ...upgrades].filter(Boolean).join(' ');
 }
+// The top of the Benar page in one or two sentences, readable without the colours of the figures. customers carry
+// atRisk (promise ids) and renewsOn for an admin; others get no names.
+export function overview({ claims, open, atRisk, customers = [], today }) {
+  if (!claims) return '';
+  if (!open) return `No open work would break any of the ${plural(claims, 'promise')} on record.`;
+  const first = customers.filter((c) => c.atRisk?.length && c.renewsOn >= today).sort((a, b) => a.renewsOn.localeCompare(b.renewsOn))[0];
+  return [`${plural(open, 'open work item')} would break promises ${atRisk.count ? `${plural(atRisk.count, 'customer')} signed${atRisk.arr ? `, worth $${atRisk.arr.toLocaleString('en-US')} a year` : ''}` : 'no customer on record signed'}.`,
+    first ? `Of them, ${first.name} renews first, on ${first.renewsOn}, in ${plural(Math.round((Date.parse(first.renewsOn) - Date.parse(today)) / 864e5), 'day')}.` : ''].filter(Boolean).join(' ');
+}
+// The cost of waiting: where the work at stake needs notice, whether a notice sent today ends before they renew.
+const noticeLine = (day, today, notice) => {
+  if (!day || !today || !notice || Date.parse(day) < Date.parse(today)) return '';
+  const ends = addDays(today, notice).slice(0, 10);
+  const k = Math.round((Date.parse(day) - Date.parse(ends)) / 864e5);
+  return `If they have to be told, a notice sent today ends on ${ends}, ${k < 0 ? `${plural(-k, 'day')} after they renew` : k === 0 ? 'the day they renew' : `${plural(k, 'day')} before they renew`}.`;
+};
 const renewsLine = (day, today) => {
   if (!day || !today) return '';
   const n = Math.round((Date.parse(day) - Date.parse(today)) / 864e5);
@@ -657,7 +690,13 @@ const renewsLine = (day, today) => {
 
 // A newer version of a document they signed, already in the register ("DPA v4" next to "DPA v3"):
 // what moving them to it changes, matched by section.
-const versioned = (s) => /^(.*?)\s+v(\d+)$/i.exec(s || '');
+// "DPA v4", "DPA version 4", "DPA (rev. 4)" and "DPA 2027" are versions of "DPA"; a year is only compared with a year.
+const versioned = (s) => {
+  const m = /^(.+?)[\s,–-]*\(?\s*(?:v|version|rev\.?|revision)\s*(\d+)\)?$/i.exec(s || '');
+  if (m) return m;
+  const y = /^(.+?)[\s,–-]+\(?((?:19|20)\d\d)\)?$/.exec(s || '');
+  return y && [y[0], `${y[1]} (year)`, y[2]];
+};
 // One promise's place in its document: "§4.2", "4.2" and "Section 4.2" are the same section. Without a section, its
 // topic when no other promise of that document shares it, so reworded text still pairs up; otherwise its text.
 const byPlace = (list) => {
@@ -811,6 +850,30 @@ export function parseCsv(text) {
   return rows.map((r) => r.map((c) => c.trim())).filter((r) => r.some(Boolean));
 }
 
+// A renewal date as CRM exports write it, as YYYY-MM-DD: 2027-03-31, 31 Mar 2027, March 31, 2027, and 03/31/2027 or
+// 31.03.2027 when one number is over 12. Returns { date } or { ambiguous } (04/03/2027), or {} when it is not a date.
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+export function readDate(text) {
+  const t = String(text || '').trim();
+  const ymd = (y, m, d) => {
+    const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    return !Number.isNaN(Date.parse(iso)) && new Date(iso).toISOString().startsWith(iso) ? { date: iso } : {};
+  };
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ].*)?$/.exec(t);
+  if (m) return ymd(m[1], m[2], m[3]);
+  const mon = (w) => MONTHS.indexOf(w.slice(0, 3).toLowerCase()) + 1;
+  m = /^(\d{1,2})\s+([a-z]{3,9})\.?,?\s+(\d{4})$/i.exec(t);
+  if (m && mon(m[2])) return ymd(m[3], mon(m[2]), m[1]);
+  m = /^([a-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})$/i.exec(t);
+  if (m && mon(m[1])) return ymd(m[3], mon(m[1]), m[2]);
+  m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(t);
+  if (!m) return {};
+  const [a, b] = [Number(m[1]), Number(m[2])];
+  if (a > 12) return ymd(m[3], b, a);
+  if (b > 12 || a === b) return ymd(m[3], a, b);
+  return { ambiguous: true };
+}
+
 // Columns: name, annual value, notice days, documents (split by ;), terms such as "C02=60; C13=exempt" (optional).
 export function customersFromCsv(text) {
   const [head, ...rows] = parseCsv(text);
@@ -830,10 +893,12 @@ export function customersFromCsv(text) {
       if (m) c.terms[m[1]] = /exempt/i.test(m[2]) ? { exempt: true } : { noticeDays: Number(m[2]) };
       else errors.push(`Row ${i + 2}: "${t}" is not like C02=60 or C13=exempt.`);
     }
-    const renews = at.renews < 0 ? '' : String(r[at.renews] || '').trim().slice(0, 10);
-    if (renews) c.renewsOn = renews;
+    const renews = at.renews < 0 ? '' : String(r[at.renews] || '').trim();
+    const day = readDate(renews);
+    if (day.date) c.renewsOn = day.date;
     if (!c.name) errors.push(`Row ${i + 2}: no name.`);
-    else if (renews && !(/^\d{4}-\d{2}-\d{2}$/.test(renews) && new Date(renews).toISOString().startsWith(renews))) errors.push(`Row ${i + 2} (${c.name}): the renewal date must look like 2027-03-31.`);
+    else if (renews && day.ambiguous) errors.push(`Row ${i + 2} (${c.name}): "${renews}" could be either day first or month first. Write it like 2027-03-31.`);
+    else if (renews && !day.date) errors.push(`Row ${i + 2} (${c.name}): "${renews}" is not a date. Write it like 2027-03-31.`);
     else if ([c.arr ?? 0, c.noticeDays ?? 0].some((n) => !Number.isFinite(n) || n < 0)) errors.push(`Row ${i + 2} (${c.name}): annual value and notice days must be numbers.`);
     else customers.push(c);
   });
