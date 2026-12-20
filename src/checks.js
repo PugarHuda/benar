@@ -603,10 +603,13 @@ export async function shippedByRules(claim) {
   if (!(claim.regions?.length || claim.vendors?.length || claim.minTls)) return [];
   const jql = 'statusCategory = Done AND resolved >= -90d ORDER BY resolved DESC';
   const r = await jira(route`/rest/api/3/search/jql`, { method: 'POST', body: JSON.stringify({ jql, fields: ['summary', 'description'], maxResults: 100 }) }, 'user');
-  return (r.issues || []).map((i) => {
+  // Benar's own tasks (a customer notice quotes the change it is about) are not work that shipped.
+  const hits = (r.issues || []).map((i) => {
     const [f] = applyRules([], [claim], `${i.fields.summary || ''}\n\n${adfToText(i.fields.description)}`);
     return f && { issueKey: i.key, summary: i.fields.summary, why: f.why };
-  }).filter(Boolean).slice(0, 20);
+  }).filter(Boolean);
+  const own = await Promise.all(hits.map((h) => isGenerated(h.issueKey)));
+  return hits.filter((_, n) => !own[n]).slice(0, 20);
 }
 
 export async function startPreview(claim, { apply = false, actor } = {}) {
