@@ -13,7 +13,7 @@ import { BLIND2_CASES } from './bench-blind2.js';
 import { askModel, withExposure, hideNames, runBenchmark, benchSafeVersions, OVERDUE_DAYS } from './checks.js';
 import {
   DAILY_CHECK_LIMIT, entriesByPrefix, listClaims, listCustomers, listStates, listAudit, bumpClaimsVersion, usedToday, failuresToday, useCheckBudget,
-  today, newId, audit, jira, confluence, isAdmin, fetchIssues, createIssue, para, createLinkedTask,
+  today, newId, audit, jira, confluence, isAdmin, requireAdmin, fetchIssues, createIssue, para, createLinkedTask,
 } from './store.js';
 
 const REGION_ID = /^[a-z]+(?:-[a-z]+)*-?\d?$/;
@@ -48,9 +48,11 @@ export async function saveDetails(claim, actor) {
 }
 
 // The owner, or an admin, says a promise is still what the company does: the quarterly reminder starts again.
+// The owner answers for the promise, so they may confirm it without being a Jira admin.
 export async function confirmClaim(id, actor) {
   const old = (await listClaims()).find((c) => c.id === id);
   if (!old) return;
+  if (old.owner !== actor) await requireAdmin();
   await kvs.set(`claim:${id}`, { ...old, confirmedAt: new Date().toISOString() });
   await audit({ actor, action: 'Promise confirmed still true', promise: old.text, source: `${old.source} ${old.section || ''}`.trim() });
 }
@@ -79,7 +81,7 @@ export async function endPromises(day = today()) {
 // ---------- page ----------
 const DAY = 86400000;
 
-export async function registerView(page = '') {
+export async function registerView(page = '', me = '') {
   const [claims, customers, all, admin, used, bench, history, conflicts, ended, gateMode, failures, revising] = await Promise.all([
     listClaims(), listCustomers(), listStates(), isAdmin(), usedToday(), kvs.get('bench:latest'), entriesByPrefix('history:'), kvs.get('conflicts:latest'), entriesByPrefix('ended:'), kvs.get('gate:mode'), failuresToday(), entriesByPrefix('revise:'),
   ]);
@@ -118,6 +120,7 @@ export async function registerView(page = '') {
     customers: admin ? customers.map((c) => ({ ...c, ...perCustomer.get(c.id) })) : [],
     ended: ended.map((e) => ({ id: e.value.id, text: e.value.text, source: `${e.value.source} ${e.value.section || ''}`.trim(), until: e.value.until })).sort((a, b) => b.until.localeCompare(a.until)),
     isAdmin: admin,
+    me,
     gateMode: gateMode === 'warn' ? 'warn' : 'hold',
     policy: claims.some((c) => c.regions?.length || c.vendors?.length || c.minTls) ? regoPolicy(claims, undefined, await ownerNames(claims), Object.fromEntries(claims.map((c) => [c.id, exposure([c.id], claims, customers).count])), page) : null,
     agents: claims.length ? agentsFile(claims) : null,
@@ -524,21 +527,29 @@ export async function weeklyDigest(now = new Date()) {
     if (!w || !issues.get(w.lastKey)) continue;
     owed.set(c.owner, [...(owed.get(c.owner) || []), { key: w.lastKey, summary: issues.get(w.lastKey).summary, promise: `${c.source} ${c.section || ''}`.trim(), since: '', waived: `waived on ${w.waived} of the last ${w.of} work items that touched it: revise it, or keep holding work to it` }]);
   }
-  for (const [owner, all] of owed) {
+  // Jira sends mail only about a work item: an owner with nothing but reviews due hears through one they may see,
+  // a work item that touched their promises first.
+  // ponytail: an owner who may see no work item Benar checked gets no mail; the Promises tab still shows the date
+  const live = all.filter((x) => issues.get(x.issueKey));
+  for (const owner of new Set([...owed.keys(), ...reviews.keys()])) {
+    const owned = owed.get(owner) || [];
+    const mine = new Set(claims.filter((c) => c.owner === owner).map((c) => c.id));
+    const via = owned.length ? [] : [...live].sort((a, b) => Number(b.findings.some((f) => mine.has(f.claimId))) - Number(a.findings.some((f) => mine.has(f.claimId)))).slice(0, 50).map((x) => x.issueKey);
     // Read as the app, so each owner hears only about work items they may see.
-    const ok = await jira(route`/rest/api/3/permissions/check`, { method: 'POST', body: JSON.stringify({ accountId: owner, projectPermissions: [{ permissions: ['BROWSE_PROJECTS'], issues: all.map((x) => Number(issues.get(x.key).id)) }] }) })
+    const ok = await jira(route`/rest/api/3/permissions/check`, { method: 'POST', body: JSON.stringify({ accountId: owner, projectPermissions: [{ permissions: ['BROWSE_PROJECTS'], issues: [...owned.map((x) => x.key), ...via].map((k) => Number(issues.get(k).id)) }] }) })
       .then((r) => new Set((r.projectPermissions?.[0]?.issues || []).map(String))).catch(() => new Set());
-    const list = all.filter((x) => ok.has(String(issues.get(x.key).id)));
-    if (!list.length) continue;
+    const list = owned.filter((x) => ok.has(String(issues.get(x.key).id)));
+    const about = list[0]?.key || via.find((k) => ok.has(String(issues.get(k).id)));
+    if (!list.length && !(reviews.get(owner) && about)) continue;
     list.sort((a, b) => a.since.localeCompare(b.since));
     const lines = list.slice(0, 20).map((x) => (x.waived ? `${x.promise}: ${x.waived} (last: ${x.key})` : x.ends ? `${x.key} ${x.summary}: the notice period for ${x.promise} ends ${x.ends}; it can ship after that` : `${x.key} ${x.summary}: ${x.promise}, waiting since ${x.since.slice(0, 10)}`));
-    lines.push(...(due.get(owner) || []), ...(reviews.get(owner) || [])); // ponytail: only in a digest that goes out anyway; no mail for renewals or reviews alone
+    lines.push(...(due.get(owner) || []), ...(reviews.get(owner) || [])); // ponytail: renewals ride along; reviews alone are enough to send
     const waiting = list.filter((x) => !x.ends && !x.waived).length;
     const ending = list.filter((x) => x.ends).length;
     if (isDev()) console.log('digest lines', JSON.stringify(lines));
     const subject = waiting ? `Benar: ${waiting} ${waiting === 1 ? 'decision waits' : 'decisions wait'} on promises you own`
-      : ending ? `Benar: ${ending} notice ${ending === 1 ? 'period ends' : 'periods end'} this week` : 'Benar: a promise you own keeps being waived';
-    await jira(route`/rest/api/3/issue/${list[0].key}/notify`, { method: 'POST', body: JSON.stringify({ subject, textBody: lines.join('\n'), to: { users: [{ accountId: owner }] } }) })
+      : ending ? `Benar: ${ending} notice ${ending === 1 ? 'period ends' : 'periods end'} this week` : list.length ? 'Benar: a promise you own keeps being waived' : 'Benar: is a promise you own still true?';
+    await jira(route`/rest/api/3/issue/${about}/notify`, { method: 'POST', body: JSON.stringify({ subject, textBody: lines.join('\n'), to: { users: [{ accountId: owner }] } }) })
       .catch((e) => console.warn('digest not sent', e.message));
   }
 }

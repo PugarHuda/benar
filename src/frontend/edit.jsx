@@ -306,7 +306,8 @@ export function Promises({ data, reload }) {
             cell('k', String(c.signed)),
             cell('w', c.cost.items ? `${c.cost.items} ${c.cost.items === 1 ? 'item' : 'items'}, ${c.cost.days} ${c.cost.days === 1 ? 'day' : 'days'}` : ''),
             cell('o', c.owner ? <User accountId={c.owner} /> : ''),
-            cell('x', data.isAdmin ? actions(c) : ''),
+            cell('x', data.isAdmin ? actions(c) : c.owner && c.owner === data.me
+              ? <Button spacing="compact" isDisabled={busy} onClick={() => act(async () => { await invoke('confirmClaim', { id: c.id }); await reload(); })}>Still true</Button> : ''),
           ],
         }))}
       />

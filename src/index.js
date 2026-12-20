@@ -57,8 +57,9 @@ resolver.define('answerRequest', async ({ payload, context }) => {
 // ponytail: the app id from manifest.yml; the Benar page is /jira/apps/<app id>/<environment id>.
 const APP_ID = '11b59eba-5b6c-41e2-a931-9ca3da5fb665';
 const benarPage = (c) => (c?.siteUrl && c?.environmentId ? `${c.siteUrl}/jira/apps/${APP_ID}/${c.environmentId}` : '');
-resolver.define('registerView', ({ context }) => register.registerView(benarPage(context)));
+resolver.define('registerView', ({ context }) => register.registerView(benarPage(context), context.accountId));
 resolver.define('listProjects', () => register.listProjects());
+resolver.define('confirmClaim', ({ payload, context }) => register.confirmClaim(payload?.id, context.accountId));
 resolver.define('answerQuestionnaire', ({ payload }) => register.answerQuestionnaire(payload.text));
 
 // Everything that changes the register, shows customers or spends many checks is for Jira admins.
@@ -84,7 +85,6 @@ admin('addClaim', async (p, actor) => {
   await job({ type: 'preview', id });
   return { id: claim.id };
 });
-admin('confirmClaim', (p, actor) => register.confirmClaim(p.id, actor));
 admin('deleteClaim', async (p, actor) => {
   await register.deleteClaim(p.id, actor);
   await job({ type: 'cleanup' });
