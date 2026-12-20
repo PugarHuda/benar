@@ -10,11 +10,16 @@ inputs:
   files:
     description: Files to check, separated by spaces (.tf files, terraform show -json output, Kubernetes YAML). Globs work.
     required: true
+  sarif:
+    description: Set to true to also send the failures to GitHub code scanning (the job needs security-events write permission).
+    default: 'false'
 runs:
   using: composite
   steps:
-    - shell: bash
+    - id: conftest
+      shell: bash
       env:
+        SARIF: ${{ inputs.sarif }}
         POLICY: ${{ inputs.policy }}
         FILES: ${{ inputs.files }}
       run: |
@@ -25,6 +30,16 @@ runs:
         curl -sSfL -o "$tgz" "https://github.com/open-policy-agent/conftest/releases/download/v$v/conftest_${v}_Linux_x86_64.tar.gz"
         echo "$sum  $tgz" | sha256sum --check --quiet
         tar -xzf "$tgz" -C "$RUNNER_TEMP" conftest
+        if [ "$SARIF" = true ]; then
+          "$RUNNER_TEMP/conftest" test --policy "$POLICY" --namespace benar --output sarif $FILES > "$RUNNER_TEMP/benar.sarif" || true
+          echo "sarif=$RUNNER_TEMP/benar.sarif" >> "$GITHUB_OUTPUT"
+        fi
         # --output github puts each failure on the pull request as an annotation, naming the promise.
         # FILES is split on spaces on purpose, so globs expand.
         "$RUNNER_TEMP/conftest" test --policy "$POLICY" --namespace benar --output github $FILES
+    # Runs when the check above failed too: the failures are what code scanning should show.
+    - if: ${{ !cancelled() && steps.conftest.outputs.sarif }}
+      uses: github/codeql-action/upload-sarif@v4
+      with:
+        sarif_file: ${{ steps.conftest.outputs.sarif }}
+        category: benar

@@ -369,8 +369,8 @@ export function Customers({ data, reload }) {
           <FileCard fileName={`benar-${brief.c.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${new Date().toISOString().slice(0, 10)}.csv`} fileType="text/csv" onDownload={() => new Blob([`\uFEFF${brief.csv}`], { type: 'text/csv' })} />
           <Text>{brief.summary}</Text>
           <Text size="small" color="color.text.subtle">{`The file, for a renewal call with ${brief.c.name}: each promise they signed, how it stands, the open work that would break it, the changes they are being told about, and what was decided so far.`}</Text>
-          <FileCard fileName={`promises-${brief.c.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${new Date().toISOString().slice(0, 10)}.txt`} fileType="text/plain" onDownload={() => new Blob([brief.statement], { type: 'text/plain' })} />
-          <Text size="small" color="color.text.subtle">{`For ${brief.c.name} themselves: each promise they signed and whether a change is coming, without work items or contract value. A draft: read it before you send it.`}</Text>
+          <Export title={`For ${brief.c.name} themselves`} fileName={`promises-${brief.c.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${new Date().toISOString().slice(0, 10)}.txt`} text={brief.statement}
+            help="Each promise they signed and whether a change is coming, without work items or contract value. A draft: read it before you send it." />
         </Stack>
       ) : null}
       <DynamicTable

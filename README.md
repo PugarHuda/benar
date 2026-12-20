@@ -71,6 +71,7 @@ Or with this repository as a GitHub Action, which pins Conftest by checksum and 
   with:
     policy: benar.rego
     files: infra/*.tf k8s/*.yaml
+    sarif: true   # optional: also to GitHub code scanning; needs security-events: write
 ```
 
 In Bitbucket Pipelines (not run yet: we had no Bitbucket repository to try it in):
@@ -118,9 +119,11 @@ Forge gives an app that is not a paid Marketplace app $1 of model use per hour, 
 - **The hourly AI allowance is shared** by every site and, it seems, by the development and production environments. A busy hour delays new checks; it never lets work through unchecked.
 - **Safe versions are drafts.** In the last run, reviewers judged the goal dropped in 3 of 57 suggestions labelled "partly kept". The check for invented facts ("already listed", "has been approved") is a phrase list and misses other wording.
 - **Rovo** was tested on the development site only; the production test sites had no Rovo.
-- **The pull request policy** was run with OPA 1.23.3 on sample Terraform plans: it named the wrong region, the unapproved vendor, TLS 1.0, `ELBSecurityPolicy-TLS-1-0-2015-04` and `TLSv1_2016`, and passed a clean plan and `TLSv1.2_2021`. Region names (Frankfurt allowed, N. Virginia denied) and a vendor named only in a promise were run the same way. Conftest 0.71.1 (`conftest test --policy benar.rego --namespace benar`) gave the same failures and exit code 1 on the same plans, and on a Kubernetes Deployment in YAML it named the `us-east-1` node selector, the `datadog/agent` image and `TLSv1.1`. On a raw `.tf` file it named `region = "us-east-1"` and the TLS 1.0 listener policy, with `--output github` and `--output sarif` both working, After a rule for resource types was added, it also named the `datadog_monitor` resource, and the clean `.tf` file and plans still passed.
+- **The pull request policy** was run with OPA 1.23.3 on sample Terraform plans: it named the wrong region, the unapproved vendor, TLS 1.0, `ELBSecurityPolicy-TLS-1-0-2015-04` and `TLSv1_2016`, and passed a clean plan and `TLSv1.2_2021`. Region names (Frankfurt allowed, N. Virginia denied) and a vendor named only in a promise were run the same way. Conftest 0.71.1 (`conftest test --policy benar.rego --namespace benar`) gave the same failures and exit code 1 on the same plans, and on a Kubernetes Deployment in YAML it named the `us-east-1` node selector, the `datadog/agent` image and `TLSv1.1`. On a raw `.tf` file it named `region = "us-east-1"` and the TLS 1.0 listener policy, with `--output github` and `--output sarif` both working. After a rule for resource types was added, it also named the `datadog_monitor` resource, and the clean `.tf` file and plans still passed.
 - **The weekly digest's notice-period lines** have not been sent live yet: the digest runs on Mondays, and the first one after this change is 2026-12-21. On the development site, where outgoing email is switched off, a digest run for a chosen Monday produced the expected lines in the log.
 - **Naming the app or agent** behind a conflicting comment is covered by tests only: on the test site, Automation rules commented as their owner, so no live app-account comment was produced.
+- **The GitHub Action** runs on Linux x86_64 runners only, and was run on this repository's own example files, not on another team's repository. With `sarif: true` it also sends the failures to GitHub code scanning.
+- **Renewal dates** must look like 2027-03-31. An export that writes 03/31/2027 is refused with the row named. The comparison with a newer document version and the draft for the customer are covered by tests; on the test sites no customer signed a document with a newer version on record. Renewals within 30 days are added to the Monday digest of the owners of promises the customer signed, only in a digest that goes out anyway.
 - **Promises must be written down.** Benar checks work against promises it has on record; an unwritten promise, or one only in an email, is invisible to it.
 - **Scale.** Storage lists every tracked work item for the Benar page, which suits hundreds of open work items, not tens of thousands.
 

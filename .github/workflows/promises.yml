@@ -24,3 +24,19 @@ jobs:
           files: examples/conftest/breaks.tf
       - if: steps.breaks.outcome != 'failure'
         run: echo "breaks.tf should have failed three promises" && exit 1
+  code-scanning:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v5
+      - id: breaks
+        uses: ./
+        continue-on-error: true
+        with:
+          policy: examples/conftest/benar.rego
+          files: examples/conftest/breaks.tf
+          sarif: true
+      - if: steps.breaks.outcome != 'failure'
+        run: echo "breaks.tf should have failed three promises" && exit 1

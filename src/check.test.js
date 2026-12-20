@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gateDecision, doneRecently, gateVerdict as verdictOf, gateOutcome, dueForReview, ownerMustDecide, REVIEW_DAYS, parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig, appAuthor, regoPolicy, commentBody, tlsNumber, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, vendorPattern, contractDiff, customerStatement } from './check.js';
+import { gateDecision, doneRecently, gateVerdict as verdictOf, gateOutcome, dueForReview, ownerMustDecide, REVIEW_DAYS, parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig, appAuthor, regoPolicy, commentBody, tlsNumber, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, vendorPattern, contractDiff, customerStatement, renewalsDue } from './check.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
 import { CONTEXT_CASES } from './bench-context.js';
@@ -503,6 +503,16 @@ test('contractDiff: a newer version of a signed document, by section', () => {
 test('customerStatement: what the customer may read, with no work item keys or contract value', () => {
   const t = customerStatement([['DPA v3 §4.2', 'EU only', 30, 'threatened', 'K-1', '', ''], ['DPA v3 §6.1', 'Notice', 60, 'changing', '', 'K-2', '']], '2026-12-20');
   assert.match(t, /- DPA v3 §4\.2: EU only \(no change planned\)/);
-  assert.match(t, /- DPA v3 §6\.1: Notice \(a change is coming; you will be told at least 60 days before it takes effect\)/);
+  assert.match(t, /- DPA v3 §6\.1: Notice \(a change is coming; you are told at least 60 days before it takes effect\)/);
   assert.doesNotMatch(t, /K-\d/);
+  // Held work on the same promise does not hide a notice that went out.
+  assert.match(customerStatement([['DPA v3 §4.2', 'EU only', 30, 'threatened', 'K-1', 'K-3', '']], '2026-12-20'), /EU only \(a change is coming; you are told at least 30 days/);
+});
+
+test('renewalsDue: within 30 days, to the owners of promises the customer signed', () => {
+  const cs = [{ id: 'A', source: 'DPA', section: '§1', owner: 'u1' }, { id: 'B', source: 'DPA', section: '§2', owner: 'u1' }, { id: 'C', source: 'SLA', owner: 'u2' }, { id: 'D', source: 'DPA', section: '§3' }];
+  const customers = [{ name: 'Halden', renewsOn: '2027-01-15', documents: ['DPA'], terms: { B: { exempt: true } } }, { name: 'Later', renewsOn: '2027-06-01', documents: ['DPA', 'SLA'] }, { name: 'Past', renewsOn: '2026-12-01', documents: ['SLA'] }, { name: 'None', documents: ['SLA'] }];
+  const due = renewalsDue(customers, cs, new Date('2026-12-21T09:00:00Z'));
+  assert.deepEqual([...due.keys()], ['u1']);
+  assert.deepEqual(due.get('u1'), ['Halden renews on 2027-01-15, in 25 days, and signed DPA §1: renewal is when that wording can change']);
 });

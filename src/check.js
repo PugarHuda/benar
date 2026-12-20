@@ -680,10 +680,25 @@ export function diffSentence(d) {
   return `${d.to} is on record: moving them from ${d.from} ${parts.length ? parts.join('; ') : 'changes no promise'}.`;
 }
 
+// For the Monday digest: customers renewing within `days` who signed a promise with an owner, one line per customer
+// for that owner, since renewal is when the promise's wording can change.
+export function renewalsDue(customers, claims, now, days = 30) {
+  const out = new Map();
+  for (const cu of customers) {
+    const n = cu.renewsOn ? Math.round((Date.parse(cu.renewsOn) - now.getTime()) / 864e5) : -1;
+    if (n < 0 || n > days) continue;
+    const by = new Map();
+    for (const c of claims) if (c.owner && (cu.documents || []).includes(c.source) && !cu.terms?.[c.id]?.exempt) by.set(c.owner, [...(by.get(c.owner) || []), `${c.source} ${c.section || ''}`.trim()]);
+    for (const [owner, ps] of by) out.set(owner, [...(out.get(owner) || []), `${cu.name} renews on ${cu.renewsOn}, in ${plural(n, 'day')}, and signed ${ps.join(', ')}: renewal is when that wording can change`]);
+  }
+  return out;
+}
+
 // For the customer themselves, a draft for the account manager to read before sending: what each promise says
 // and whether a change is coming. No work item keys, no contract value, no internal decisions.
 export function customerStatement(rows, today) {
-  const status = (r) => (r[3] === 'changing' ? `a change is coming; you will be told${r[2] ? ` at least ${plural(r[2], 'day')}` : ''} before it takes effect` : 'no change planned');
+  // Column 5 lists changes they are being told about; open work elsewhere can rank the standing above "changing".
+  const status = (r) => (r[3] === 'changing' || r[5] ? `a change is coming; you are told${r[2] ? ` at least ${plural(r[2], 'day')}` : ''} before it takes effect` : 'no change planned');
   return [`The promises in your contracts with us, as of ${today}:`, '', ...rows.map((r) => `- ${r[0]}: ${r[1]} (${status(r)})`), '',
     'Planned work that would make one of these untrue is held in our tracker until it is changed, or until you have been told with the notice above.'].join('\n');
 }

@@ -1,7 +1,7 @@
 // The Benar page: register of promises and customers, imports, exports, questionnaires and sample data.
 import { getAppContext, route } from '@forge/api';
 import { kvs } from '@forge/kvs';
-import { CLAIMS_SCHEMA, ANSWERS_SCHEMA, CONFLICTS_SCHEMA, verifyConflicts, rollout, rolloutWithoutNames, exposure, isOpen, isHeld, isLive, statusLabel, impact, shipping, standing, claimStanding, customersFromCsv, toCsv, adfToText, norm, sealHash, verifySeals, flagdConfig, regoPolicy, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, RENEWAL_HEAD, contractDiff, customerStatement } from './check.js';
+import { CLAIMS_SCHEMA, ANSWERS_SCHEMA, CONFLICTS_SCHEMA, verifyConflicts, rollout, rolloutWithoutNames, exposure, isOpen, isHeld, isLive, statusLabel, impact, shipping, standing, claimStanding, customersFromCsv, toCsv, adfToText, norm, sealHash, verifySeals, flagdConfig, regoPolicy, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, RENEWAL_HEAD, contractDiff, customerStatement, renewalsDue } from './check.js';
 import { SAMPLE_CLAIMS, SAMPLE_CUSTOMERS, SAMPLE_ISSUES } from './sample.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
@@ -478,9 +478,10 @@ export async function answerWorkItem(issueKey) {
 // Mondays: each promise owner hears which work items still wait for a decision on their promises.
 export async function weeklyDigest(now = new Date()) {
   if (now.getUTCDay() !== 1) return;
-  const [claims, all] = await Promise.all([listClaims(), listStates()]);
+  const [claims, all, customers] = await Promise.all([listClaims(), listStates(), listCustomers()]);
   const issues = await fetchIssues(all.map((s) => s.issueKey), 'app');
   const owed = new Map();
+  const due = renewalsDue(customers, claims, now);
   for (const s of all.filter((x) => isLive(x, issues.get(x.issueKey)))) {
     for (const f of s.findings) {
       const c = claims.find((x) => x.id === f.claimId);
@@ -507,6 +508,7 @@ export async function weeklyDigest(now = new Date()) {
     if (!list.length) continue;
     list.sort((a, b) => a.since.localeCompare(b.since));
     const lines = list.slice(0, 20).map((x) => (x.waived ? `${x.promise}: ${x.waived} (last: ${x.key})` : x.ends ? `${x.key} ${x.summary}: the notice period for ${x.promise} ends ${x.ends}; it can ship after that` : `${x.key} ${x.summary}: ${x.promise}, waiting since ${x.since.slice(0, 10)}`));
+    lines.push(...(due.get(owner) || [])); // ponytail: only in a digest that goes out anyway; no mail for renewals alone
     const waiting = list.filter((x) => !x.ends && !x.waived).length;
     const ending = list.filter((x) => x.ends).length;
     if (isDev()) console.log('digest lines', JSON.stringify(lines));
