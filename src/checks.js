@@ -212,6 +212,13 @@ async function gateCheck(issueKey, mode) {
   return gateDecision(state, textHash((await readIssue(issueKey)).text), claims, mode);
 }
 
+// What the gate would tell Jira now, without moving the work item and without an audit entry: the Ask the gate button.
+export async function gateAnswer(issueKey) {
+  const mode = await kvs.get('gate:mode');
+  const out = await gateCheck(issueKey, mode);
+  return { holds: out.result === false, message: out.errorMessage || out.warned || '', mode: mode === 'warn' ? 'warn' : 'hold' };
+}
+
 export async function gate(issueKey) {
   const mode = await kvs.get('gate:mode');
   let out;

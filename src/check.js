@@ -1001,18 +1001,31 @@ export function adfToText(node) {
 // Teamwork Graph: each promise is a document, linked to the open work that would make it untrue, so Rovo search and chat find it.
 // No contract value or customer names: Teamwork Graph takes no financial data, and they stay with admins in Benar.
 export function promiseObjects(claims, states, page, now = new Date().toISOString()) {
+  const origin = (page || '').match(/^https:\/\/[^/]+/)?.[0] || '';
   return claims.map((c) => {
     const breaking = states.filter((s) => (s.findings || []).some((f) => f.claimId === c.id && isOpen(f)));
+    // Customer notices Benar opened for this promise: Rovo can follow promise → work item → notice.
+    const notices = states.flatMap((s) => (s.findings || []).filter((f) => f.claimId === c.id && f.decision?.type === 'notify' && f.decision.taskKey).map((f) => ({ task: f.decision.taskKey, for: s.issueKey })));
     const name = `${c.source}${c.section ? ` ${c.section}` : ''}`;
-    const text = [`Promise to customers (${name}): ${c.text}`, c.confirmedAt ? `Its owner last confirmed it on ${c.confirmedAt.slice(0, 10)}.` : '',
-      breaking.length ? `Open work that would make it untrue: ${breaking.map((s) => `${s.issueKey} ${s.summary || ''}`.trim()).join('; ')}.` : 'No open work makes it untrue.'].filter(Boolean).join('\n');
+    const pageUrl = c.pageId && origin ? `${origin}/wiki/pages/viewpage.action?pageId=${c.pageId}` : '';
+    const text = [`Promise to customers (${name}): ${c.text}`, pageUrl ? `Written in Confluence: ${pageUrl}` : '', c.confirmedAt ? `Its owner last confirmed it on ${c.confirmedAt.slice(0, 10)}.` : '',
+      breaking.length ? `Open work that would make it untrue: ${breaking.map((s) => `${s.issueKey} ${s.summary || ''}`.trim()).join('; ')}.` : 'No open work makes it untrue.',
+      notices.length ? `Customers are being told about a change in: ${notices.map((n) => `${n.task} (for ${n.for})`).join('; ')}.` : ''].filter(Boolean).join('\n');
     const obj = {
       schemaVersion: '1.0', id: `benar-promise-${c.id}`, updateSequenceNumber: Date.parse(now), displayName: `${name}: ${c.text}`.slice(0, 255),
-      description: text.slice(0, 1000), url: page || 'https://developer.atlassian.com/', createdAt: c.createdAt || now, lastUpdatedAt: now,
+      description: text.slice(0, 1000), url: pageUrl || page || 'https://developer.atlassian.com/', createdAt: c.createdAt || now, lastUpdatedAt: now,
       permissions: [{ accessControls: [{ principals: [{ type: 'ATLASSIAN_WORKSPACE' }] }] }],
       'atlassian:document': { type: { category: 'DOCUMENT', mimeType: 'text/plain' }, content: { mimeType: 'text/plain', text }, labels: ['benar', 'customer-promise'] },
     };
-    if (breaking.length) obj.associations = { lastUpdatedAt: now, set: [{ associationType: 'issueIdOrKeys', values: breaking.map((s) => s.issueKey) }] };
+    const keys = [...new Set([...breaking.map((s) => s.issueKey), ...notices.map((n) => n.task)])];
+    if (keys.length) obj.associations = { lastUpdatedAt: now, set: [{ associationType: 'issueIdOrKeys', values: keys }] };
     return obj;
   });
+}
+
+// Jira Automation, "Benar: check text against promises": the rules alone, for text that is not a work item (release notes, a deployment).
+export function textRisk(claims, text) {
+  const found = applyRules([], claims, String(text || '')).filter((f) => f.ruleOnly);
+  const named = (id) => { const c = claims.find((x) => x.id === id); return `${c.source}${c.section ? ` ${c.section}` : ''}`; };
+  return { status: found.length ? 'At risk' : 'No promise affected', promises: [...new Set(found.map((f) => named(f.claimId)))].join(', '), names: [...new Set(found.flatMap((f) => f.rule))].join(', ') };
 }

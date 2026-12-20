@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { promiseObjects, gateDecision, doneRecently, gateVerdict as verdictOf, gateOutcome, dueForReview, reviewsDue, ownerMustDecide, REVIEW_DAYS, parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig, appAuthor, regoPolicy, commentBody, tlsNumber, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, vendorPattern, contractDiff, customerStatement, renewalsDue, compareWithRecord, upgradeEffect, overview, stated, norm, vague, madeJustNow, plural } from './check.js';
+import { textRisk, promiseObjects, gateDecision, doneRecently, gateVerdict as verdictOf, gateOutcome, dueForReview, reviewsDue, ownerMustDecide, REVIEW_DAYS, parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig, appAuthor, regoPolicy, commentBody, tlsNumber, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, vendorPattern, contractDiff, customerStatement, renewalsDue, compareWithRecord, upgradeEffect, overview, stated, norm, vague, madeJustNow, plural } from './check.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
 import { CONTEXT_CASES } from './bench-context.js';
@@ -697,4 +697,17 @@ test('promiseObjects sends each promise to Teamwork Graph linked to the open wor
   assert.equal(b.associations, undefined);
   assert.match(b['atlassian:document'].content.text, /No open work/);
   assert.doesNotMatch(JSON.stringify([a, b]), /\$|arr/i);
+  const [c] = promiseObjects([{ ...claims[0], pageId: '42' }], [...states, { issueKey: 'KAN-7', findings: [{ claimId: 'C01', verdict: 'breaks', decision: { type: 'notify', taskKey: 'KAN-8' } }] }], 'https://x.atlassian.net/jira/apps/a/e');
+  assert.equal(c.url, 'https://x.atlassian.net/wiki/pages/viewpage.action?pageId=42');
+  assert.deepEqual(c.associations.set[0].values, ['KAN-4', 'KAN-8']);
+  assert.match(c['atlassian:document'].content.text, /KAN-8 \(for KAN-7\)/);
+});
+
+test('textRisk checks release notes against the promises by rules alone', () => {
+  const claims = [{ id: 'C01', source: 'DPA v3', section: '§4.2', text: 'Customer Data is stored and processed only in data centres in the European Union (Frankfurt and Dublin).', regions: ['eu-central-1', 'eu-west-1'] }];
+  const risky = textRisk(claims, 'Release 4.2: application logs now go to the us-east-1 bucket.');
+  assert.equal(risky.status, 'At risk');
+  assert.equal(risky.promises, 'DPA v3 §4.2');
+  assert.match(risky.names, /us-east-1/);
+  assert.equal(textRisk(claims, 'Release 4.2: faster dashboard.').status, 'No promise affected');
 });

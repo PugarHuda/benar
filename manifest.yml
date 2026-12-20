@@ -118,6 +118,7 @@ modules:
     - key: benar-automation
       actions:
         - benar-automation-check
+        - benar-automation-text
   graph:connector:
     - key: benar-promises-graph
       name: Benar customer promises
@@ -146,6 +147,42 @@ modules:
         - get-agent-instructions
         - check-done-work
   action:
+    - key: benar-automation-text
+      name: 'Benar: check text against promises'
+      function: automation-text
+      actionVerb: GET
+      description: Checks any text, such as release notes or a deployment description, against the limits in your promises, by rules with no AI call. Can stop the rule.
+      config:
+        resource: automation-text
+        render: native
+      inputs:
+        text:
+          title: Text to check
+          description: The text, usually a smart value such as {{version.description}}
+          type: string
+          required: true
+        stopIfAtRisk:
+          title: Stop the rule when a promise is at risk
+          description: When true, the rule stops when the text names something a promise does not allow
+          type: boolean
+          required: false
+      outputs:
+        status:
+          description: At risk or No promise affected
+          type: string
+          nullable: false
+        promises:
+          description: The promises at risk, such as DPA v3 §4.2
+          type: string
+          nullable: false
+        names:
+          description: What the text names that a promise does not allow, such as us-east-1
+          type: string
+          nullable: false
+      outputContext:
+        entityName: textcheck
+        outputType: OBJECT
+        outputDomain: benar
     - key: benar-automation-check
       name: 'Benar: check promises'
       function: automation-check
@@ -336,6 +373,8 @@ modules:
       handler: index.doneWorkAction
     - key: graph-connection
       handler: index.onGraphConnection
+    - key: automation-text
+      handler: index.automationText
     - key: automation-check
       handler: index.automationCheck
 resources:
@@ -349,6 +388,8 @@ resources:
     path: src/frontend/gadget.jsx
   - key: automation
     path: src/frontend/automation.jsx
+  - key: automation-text
+    path: src/frontend/automation-text.jsx
   - key: icons
     path: static/icons
   - key: agent

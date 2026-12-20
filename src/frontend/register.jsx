@@ -106,6 +106,8 @@ function StartHere({ data }) {
 // What is at stake, first: the money, the renewal that comes first, and the one work item to open.
 function Headline({ data }) {
   const top = data.items.find((s) => s.open); // items come sorted: open first, then impact, then contract value
+  const [answer, setAnswer] = useState(null);
+  const { busy, act, errorBox } = useAct();
   if (!top || !data.summary) return data.summary ? <Text>{data.summary}</Text> : null;
   const title = data.atRisk.arr ? `${money(data.atRisk.arr)} a year of contracts is at stake` : 'Open work would break promises on record';
   return (
@@ -113,6 +115,12 @@ function Headline({ data }) {
       <Stack space="space.100">
         <Text>{data.summary}</Text>
         <Text>Start with <Link href={`/browse/${top.issueKey}`}>{`${top.issueKey}${top.summary ? ` ${top.summary}` : ''}`}</Link>{`: ${top.promises.length === 1 ? `it breaks ${top.promises[0]}` : `it breaks ${top.promises.length} promises`}${top.total?.count ? `, signed by ${top.total.count} customer${top.total.count === 1 ? '' : 's'}` : ''}.`}</Text>
+        <Inline space="space.100" alignBlock="center">
+          <Button spacing="compact" isDisabled={busy} onClick={() => act(async () => setAnswer(await invoke('askGate', { issueKey: top.issueKey })))}>{`Ask the gate about ${top.issueKey}`}</Button>
+          <Text size="small" color="color.text.subtle">What Jira would hear if someone moved it to Done now. Nothing moves.</Text>
+        </Inline>
+        {errorBox}
+        {answer ? <Text>{answer.holds ? `The gate says no: "${answer.message}"` : answer.message ? `Warn only, so the gate lets it through and records: ${answer.message}` : 'The gate lets it through.'}{answer.holds ? ' Put the Benar promise gate on the workflow (step 6 below) and Jira shows this when anyone, or any bot, moves it to Done.' : ''}</Text> : null}
       </Stack>
     </SectionMessage>
   );

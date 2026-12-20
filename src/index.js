@@ -5,7 +5,7 @@ import { kvs } from '@forge/kvs';
 import * as checks from './checks.js';
 import * as register from './register.js';
 import { syncGraph } from './graph.js';
-import { isOpen, statusLabel, agentsFile } from './check.js';
+import { isOpen, statusLabel, agentsFile, textRisk } from './check.js';
 import { requireAdmin, requireIssue, requireJiraUser, markPending, useCheckBudget, listClaims, listCustomers, listStates, getState, claimsVersion, audit, textHash, jira, noteFailure, clearFailure, failuresToday } from './store.js';
 import { route } from '@forge/api';
 
@@ -64,6 +64,11 @@ resolver.define('registerView', async ({ context }) => {
   return register.registerView(benarPage(context), context.accountId);
 });
 resolver.define('listProjects', () => register.listProjects());
+resolver.define('askGate', async ({ payload }) => {
+  const key = String(payload?.issueKey || '');
+  await requireIssue(key);
+  return checks.gateAnswer(key);
+});
 // The same rules-only search as the check-done-work tool, for anyone on the Promises tab; it names only work they can see.
 resolver.define('checkDoneWork', ({ payload }) => doneWorkAction({ promise_id: payload?.id }));
 resolver.define('confirmClaim', ({ payload, context }) => register.confirmClaim(payload?.id, context.accountId));
@@ -401,3 +406,11 @@ export async function automationCheck(payload) {
 }
 
 export { onConnectionChange as onGraphConnection } from './graph.js';
+
+// Jira Automation, "Benar: check text against promises": no work item needed, rules only.
+export async function automationText(payload) {
+  const out = textRisk(await listClaims(), payload?.text);
+  const stop = payload?.stopIfAtRisk === true || payload?.stopIfAtRisk === 'true';
+  if (stop && out.status === 'At risk') return { errors: [{ message: `Benar: the text names ${out.names}, which ${out.promises} does not allow. Change the plan or record a decision in Jira first.` }] };
+  return out;
+}
