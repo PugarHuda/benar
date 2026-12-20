@@ -312,6 +312,7 @@ export function Accuracy({ data, reload }) {
               {['1a', '1b', '2', '3', '4'].map((n) => <Button key={n} appearance="subtle" isDisabled={busy} onClick={() => act(() => invoke('runBenchmark', { kind: `safe-${n}` }))}>{`Safe versions, set ${n}`}</Button>)}
               <Button appearance="subtle" isDisabled={busy} onClick={() => act(() => invoke('runBenchmark', { kind: 'questions' }))}>Questionnaire set</Button>
               <Button appearance="subtle" isDisabled={busy} onClick={() => act(() => invoke('runBenchmark', { kind: 'negated' }))}>Set 5: said not to</Button>
+              <Button appearance="subtle" isDisabled={busy} onClick={() => act(() => invoke('runBenchmark', { kind: 'blind2' }))}>Set 6: second blind set</Button>
             </Inline>
           ) : null}
           <Text size="small" color="color.text.subtle">Forge limits how much AI an app can use per hour, shared by every site that has it installed. A full run would use most of that, so the random cases run once an hour per site.</Text>

@@ -9,6 +9,7 @@ import { CONTEXT_CASES } from './bench-context.js';
 import { INDEPENDENT_CASES } from './bench-independent.js';
 import { QUESTION_CASES } from './bench-questions.js';
 import { NEGATED_CASES } from './bench-negated.js';
+import { BLIND2_CASES } from './bench-blind2.js';
 import { askModel, withExposure, hideNames, runBenchmark, benchSafeVersions, OVERDUE_DAYS } from './checks.js';
 import {
   DAILY_CHECK_LIMIT, entriesByPrefix, listClaims, listCustomers, listStates, listAudit, bumpClaimsVersion, usedToday, failuresToday, useCheckBudget,
@@ -631,6 +632,12 @@ export async function benchmark(full, kind) {
     const notes = Object.fromEntries(NEGATED_CASES.map((c) => [c.id, applyRules([], SAMPLE_CLAIMS, c.text).map((f) => f.claimId)]));
     console.log('bench negated', JSON.stringify({ ...r, notes }));
     return kvs.set('bench:negated', { ...r, notes });
+  }
+  // Set 6: a second blind set, written after set 4's review, to see whether a change to the instructions generalises.
+  if (kind === 'blind2') {
+    const r = await runBenchmark(BLIND2_CASES, SAMPLE_CLAIMS, score);
+    console.log('bench blind2', JSON.stringify(r));
+    return kvs.set('bench:blind2', r);
   }
   // Set 1 has 30 risky changes, more than one hour's allowance: it runs in halves, "1a" and "1b".
   const safe = /^safe-([1-4])([ab]?)$/.exec(kind || '');
