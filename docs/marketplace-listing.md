@@ -1,0 +1,23 @@
+# Marketplace listing (draft)
+
+Submitting it needs a Marketplace partner account; this is the text to paste.
+
+**Name:** Benar
+
+**Tagline (≤ 90 characters):** Hold Jira work that would break a written promise to your customers.
+
+**Summary:** Benar reads the promises in your DPAs, security addenda, trust center and questionnaires, checks every work item against them, and holds a transition when the work would make one untrue, until someone decides: change the design, tell the customers with their notice period, or revise the promise.
+
+**Highlights**
+
+1. *Promises as rules.* Regions, vendors, TLS versions and day limits are checked by rules first; the AI only explains and finds what rules cannot. Recorded on 58 risky changes: 58 held, 0 of 58 safe ones held.
+2. *Who is affected and what it costs.* Each finding names the customers who signed the promise, their contract value and notice period. For a renewal call: a summary worst first, the renewal date, what a newer contract version changes, and a draft for the customer.
+3. *Same promises everywhere.* A Rovo agent and eight MCP tools for coding agents, an AGENTS.md, and a policy for OPA or Conftest that fails a pull request (with a GitHub Action).
+
+**Data and security:** Runs on Atlassian (the deploy reports the app eligible): no egress, data in Forge storage, Forge LLM for the AI. Every check is in a sealed audit trail.
+
+**Permissions, and why:** read and write work items (read the text, add a comment and a field), read users (owner names), manage Jira configuration (the workflow validator), read Confluence pages (import promises from a page), app storage.
+
+**Pricing:** free during the hackathon judging period; paid tiers to be set before listing.
+
+**Before submitting:** privacy policy and terms URLs, support contact, screenshots (the Devpost gallery has them), app logo 144×144.
