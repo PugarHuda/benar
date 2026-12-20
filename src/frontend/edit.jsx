@@ -317,7 +317,7 @@ export function Promises({ data, reload }) {
   );
 }
 
-const CSV_HELP = 'Columns: name, annual value, notice days, documents (separate with ;) and optional terms, e.g. C02=60; C13=exempt. A customer with the same name is updated.';
+const CSV_HELP = 'Columns: name, annual value, notice days, documents (separate with ;), and optionally terms, e.g. C02=60; C13=exempt, and a renewal date such as 2027-03-31. An account export from Salesforce or HubSpot works once its columns carry these names. A customer with the same name is updated.';
 const fromBase64 = (b64) => new TextDecoder().decode(Uint8Array.from(atob(String(b64).split(',').pop()), (c) => c.charCodeAt(0)));
 const terms = (t, claims) => Object.entries(t || {}).map(([id, v]) => {
   const c = claims.find((x) => x.id === id);
@@ -369,14 +369,16 @@ export function Customers({ data, reload }) {
           <FileCard fileName={`benar-${brief.c.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${new Date().toISOString().slice(0, 10)}.csv`} fileType="text/csv" onDownload={() => new Blob([`\uFEFF${brief.csv}`], { type: 'text/csv' })} />
           <Text>{brief.summary}</Text>
           <Text size="small" color="color.text.subtle">{`The file, for a renewal call with ${brief.c.name}: each promise they signed, how it stands, the open work that would break it, the changes they are being told about, and what was decided so far.`}</Text>
+          <FileCard fileName={`promises-${brief.c.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${new Date().toISOString().slice(0, 10)}.txt`} fileType="text/plain" onDownload={() => new Blob([brief.statement], { type: 'text/plain' })} />
+          <Text size="small" color="color.text.subtle">{`For ${brief.c.name} themselves: each promise they signed and whether a change is coming, without work items or contract value. A draft: read it before you send it.`}</Text>
         </Stack>
       ) : null}
       <DynamicTable
         rowsPerPage={20}
-        head={head('Customer', 'Annual value', 'Signed', 'Notice', 'Own terms', 'Open work at risk', 'Changes coming', '')}
+        head={head('Customer', 'Annual value', 'Signed', 'Notice', 'Renews', 'Own terms', 'Open work at risk', 'Changes coming', '')}
         rows={data.customers.map((c) => ({
           key: c.id,
-          cells: [cell('n', c.name), cell('a', money(c.arr)), cell('d', (c.documents || []).join(', ')), cell('p', `${c.noticeDays} days`), cell('t', terms(c.terms, data.claims)), cell('r', keys(c.atRisk)), cell('c', keys(c.changing)), cell('x', <Inline space="space.050">{forRenewal(c)}{remove(c)}</Inline>)],
+          cells: [cell('n', c.name), cell('a', money(c.arr)), cell('d', (c.documents || []).join(', ')), cell('p', `${c.noticeDays} days`), cell('w', c.renewsOn || ''), cell('t', terms(c.terms, data.claims)), cell('r', keys(c.atRisk)), cell('c', keys(c.changing)), cell('x', <Inline space="space.050">{forRenewal(c)}{remove(c)}</Inline>)],
         }))}
       />
       {data.customers.length && data.claims.length ? <OwnTerms data={data} reload={reload} /> : null}
@@ -384,7 +386,7 @@ export function Customers({ data, reload }) {
         <Heading size="small">Import customers from CSV</Heading>
         <Text size="small" color="color.text.subtle">{CSV_HELP}</Text>
         <FilePicker label="CSV file" onChange={(files) => { if (files[0]) run(fromBase64(files[0].data)); }} />
-        <TextArea aria-label="CSV text" placeholder={'Name,Annual value,Notice days,Documents,Terms\nAcme,120000,30,DPA v3; Trust Center,C02=60'} key={round} defaultValue={csv} onChange={(e) => setCsv(e.target.value)} />
+        <TextArea aria-label="CSV text" placeholder={'Name,Annual value,Notice days,Documents,Terms,Renewal date\nAcme,120000,30,DPA v3; Trust Center,C02=60,2027-03-31'} key={round} defaultValue={csv} onChange={(e) => setCsv(e.target.value)} />
         <Inline><Button isDisabled={busy || !csv.trim()} onClick={() => run(csv)}>Import</Button></Inline>
         {result?.errors.length ? <SectionMessage appearance="error" title="Nothing was imported"><Text>{result.errors.join(' ')}</Text></SectionMessage> : null}
         {result?.saved ? <SectionMessage appearance={result.unknown.length ? 'warning' : 'success'} title={`${result.saved} customers imported`}><Text>{result.unknown.length ? `No promise comes from: ${result.unknown.join(', ')}. Check the spelling of those document names.` : 'All their documents match promises on record.'}</Text></SectionMessage> : null}

@@ -23,18 +23,18 @@ export const SAMPLE_CLAIMS = [
 
 const doc = (...d) => d;
 export const SAMPLE_CUSTOMERS = [
-  { id: 'K01', name: 'Halden Bank', arr: 420000, noticeDays: 60, documents: doc('DPA v3', 'Security Addendum v2', 'AI Addendum', 'Security questionnaire (standard)'), terms: { C02: { noticeDays: 90 } } },
-  { id: 'K02', name: 'Mareva Health', arr: 310000, noticeDays: 90, documents: doc('DPA v3', 'Security Addendum v2', 'AI Addendum') },
-  { id: 'K03', name: 'Oskar Logistics', arr: 185000, noticeDays: 30, documents: doc('DPA v3', 'Trust Center') },
-  { id: 'K04', name: 'Brightwell Insurance', arr: 260000, noticeDays: 60, documents: doc('DPA v3', 'Security Addendum v2', 'Security questionnaire (standard)') },
-  { id: 'K05', name: 'Tessera Retail', arr: 95000, noticeDays: 30, documents: doc('DPA v3', 'Trust Center') },
-  { id: 'K06', name: 'Norrland Energy', arr: 230000, noticeDays: 45, documents: doc('DPA v3', 'Security Addendum v2') },
-  { id: 'K07', name: 'Cobalt Learning', arr: 48000, noticeDays: 30, documents: doc('Trust Center') },
-  { id: 'K08', name: 'Vireo Pharma', arr: 380000, noticeDays: 90, documents: doc('DPA v3', 'Security Addendum v2', 'AI Addendum', 'Security questionnaire (standard)') },
-  { id: 'K09', name: 'Pallas Legal', arr: 120000, noticeDays: 30, documents: doc('DPA v3', 'AI Addendum') },
-  { id: 'K10', name: 'Fernwood Travel', arr: 66000, noticeDays: 30, documents: doc('Trust Center') },
-  { id: 'K11', name: 'Kestrel Telecom', arr: 290000, noticeDays: 60, documents: doc('DPA v3', 'Security Addendum v2', 'Security questionnaire (standard)') },
-  { id: 'K12', name: 'Ambergate Council', arr: 140000, noticeDays: 90, documents: doc('DPA v3', 'Security Addendum v2', 'AI Addendum') },
+  { id: 'K01', name: 'Halden Bank', arr: 420000, noticeDays: 60, renewsOn: '2027-03-31', documents: doc('DPA v3', 'Security Addendum v2', 'AI Addendum', 'Security questionnaire (standard)'), terms: { C02: { noticeDays: 90 } } },
+  { id: 'K02', name: 'Mareva Health', arr: 310000, noticeDays: 90, renewsOn: '2027-06-30', documents: doc('DPA v3', 'Security Addendum v2', 'AI Addendum') },
+  { id: 'K03', name: 'Oskar Logistics', arr: 185000, noticeDays: 30, renewsOn: '2027-02-28', documents: doc('DPA v3', 'Trust Center') },
+  { id: 'K04', name: 'Brightwell Insurance', arr: 260000, noticeDays: 60, renewsOn: '2027-09-30', documents: doc('DPA v3', 'Security Addendum v2', 'Security questionnaire (standard)') },
+  { id: 'K05', name: 'Tessera Retail', arr: 95000, noticeDays: 30, renewsOn: '2027-04-30', documents: doc('DPA v3', 'Trust Center') },
+  { id: 'K06', name: 'Norrland Energy', arr: 230000, noticeDays: 45, renewsOn: '2027-11-30', documents: doc('DPA v3', 'Security Addendum v2') },
+  { id: 'K07', name: 'Cobalt Learning', arr: 48000, noticeDays: 30, renewsOn: '2027-05-31', documents: doc('Trust Center') },
+  { id: 'K08', name: 'Vireo Pharma', arr: 380000, noticeDays: 90, renewsOn: '2027-03-15', documents: doc('DPA v3', 'Security Addendum v2', 'AI Addendum', 'Security questionnaire (standard)') },
+  { id: 'K09', name: 'Pallas Legal', arr: 120000, noticeDays: 30, renewsOn: '2027-08-31', documents: doc('DPA v3', 'AI Addendum') },
+  { id: 'K10', name: 'Fernwood Travel', arr: 66000, noticeDays: 30, renewsOn: '2027-10-31', documents: doc('Trust Center') },
+  { id: 'K11', name: 'Kestrel Telecom', arr: 290000, noticeDays: 60, renewsOn: '2027-07-31', documents: doc('DPA v3', 'Security Addendum v2', 'Security questionnaire (standard)') },
+  { id: 'K12', name: 'Ambergate Council', arr: 140000, noticeDays: 90, renewsOn: '2027-12-31', documents: doc('DPA v3', 'Security Addendum v2', 'AI Addendum') },
 ];
 
 // Work items the "Load sample" button creates. The first ones look routine on purpose.

@@ -1,0 +1,26 @@
+# Runs this repository's own action on the example files: the clean plan passes, the one that breaks three promises fails.
+name: Customer promises
+on:
+  push:
+    paths: [action.yml, examples/conftest/**, .github/workflows/promises.yml]
+  pull_request:
+    paths: [action.yml, examples/conftest/**, .github/workflows/promises.yml]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./
+        with:
+          policy: examples/conftest/benar.rego
+          files: examples/conftest/ok.tf
+      - id: breaks
+        uses: ./
+        continue-on-error: true
+        with:
+          policy: examples/conftest/benar.rego
+          files: examples/conftest/breaks.tf
+      - if: steps.breaks.outcome != 'failure'
+        run: echo "breaks.tf should have failed three promises" && exit 1

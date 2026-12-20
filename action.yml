@@ -1,0 +1,30 @@
+name: Benar customer promises
+description: Fail a pull request whose Terraform, plan JSON or Kubernetes files break a customer promise, with the promise on the line that breaks it.
+branding:
+  icon: shield
+  color: blue
+inputs:
+  policy:
+    description: Path to benar.rego, downloaded from the Promises tab in Benar.
+    default: benar.rego
+  files:
+    description: Files to check, separated by spaces (.tf files, terraform show -json output, Kubernetes YAML). Globs work.
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        POLICY: ${{ inputs.policy }}
+        FILES: ${{ inputs.files }}
+      run: |
+        # ponytail: one pinned Conftest; bump the version and its sha256 together.
+        v=0.71.1
+        sum=c3f6b2a753bd56e377a1e51a95ae3e057f926f2e9139f7d5b5dfbbaf810f7985
+        tgz="$RUNNER_TEMP/conftest.tar.gz"
+        curl -sSfL -o "$tgz" "https://github.com/open-policy-agent/conftest/releases/download/v$v/conftest_${v}_Linux_x86_64.tar.gz"
+        echo "$sum  $tgz" | sha256sum --check --quiet
+        tar -xzf "$tgz" -C "$RUNNER_TEMP" conftest
+        # --output github puts each failure on the pull request as an annotation, naming the promise.
+        # FILES is split on spaces on purpose, so globs expand.
+        "$RUNNER_TEMP/conftest" test --policy "$POLICY" --namespace benar --output github $FILES

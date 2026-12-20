@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gateDecision, doneRecently, gateVerdict as verdictOf, gateOutcome, dueForReview, ownerMustDecide, REVIEW_DAYS, parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig, appAuthor, regoPolicy, commentBody, tlsNumber, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, vendorPattern } from './check.js';
+import { gateDecision, doneRecently, gateVerdict as verdictOf, gateOutcome, dueForReview, ownerMustDecide, REVIEW_DAYS, parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig, appAuthor, regoPolicy, commentBody, tlsNumber, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, vendorPattern, contractDiff, customerStatement } from './check.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
 import { CONTEXT_CASES } from './bench-context.js';
@@ -479,4 +479,30 @@ test('renewalRows: only the promises the customer signed and is not exempt from,
   const told = { issueKey: 'K-2', findings: [{ claimId: 'A', verdict: 'breaks', decision: { type: 'notify' } }] };
   const done = { issueKey: 'K-3', findings: [{ claimId: 'A', verdict: 'breaks', decision: { type: 'not_affected' } }] };
   assert.deepEqual(renewalRows(cu, cs, [open, told], [open, told, done]), [['DPA §1', 'EU only', 30, 'threatened', 'K-1', 'K-2', '3 touched: 1 not affected, 0 redesigned, 1 notified, 0 revised']]);
+});
+
+test('renewal date: from a CRM export column, in the summary, and checked', () => {
+  const { customers, errors } = customersFromCsv('Name,Annual value,Notice days,Documents,Contract renewal date\nHalden,10,30,DPA v3,2027-03-01T00:00:00Z\nBad,10,30,DPA v3,03/01/2027\nFeb,10,30,DPA v3,2027-02-30');
+  assert.deepEqual(customers.map((c) => [c.documents, c.renewsOn]), [[['DPA v3'], '2027-03-01']]);
+  assert.match(errors[0], /Row 3 \(Bad\): the renewal date must look like/);
+  assert.match(errors[1], /Row 4 \(Feb\)/);
+  const row = [['SLA', '99.9%', 30, 'holds', '', '', '']];
+  assert.equal(renewalSummary({ name: 'H', renewsOn: '2027-03-01' }, row, { today: '2026-12-20' }), 'H signed 1 promise on record. No open work would break any of them. They renew on 2027-03-01, in 71 days.');
+  assert.match(renewalSummary({ name: 'H', renewsOn: '2026-12-01' }, row, { today: '2026-12-20' }), /renewal date on record, 2026-12-01, has passed/);
+});
+
+test('contractDiff: a newer version of a signed document, by section', () => {
+  const cs = [{ source: 'DPA v3', section: '§4.2', text: 'EU only' }, { source: 'DPA v3', section: '§8.3', text: '30 days' }, { source: 'DPA v3', section: '§9.1', text: '48 hours' },
+    { source: 'DPA v4', section: '§4.2', text: 'EU or UK' }, { source: 'DPA v4', section: '§9.1', text: '48  Hours' }, { source: 'DPA v4', section: '§10', text: 'AI' }, { source: 'SLA', text: 'x' }];
+  const [d] = contractDiff(['DPA v3', 'SLA'], cs);
+  assert.deepEqual(d, { from: 'DPA v3', to: 'DPA v4', changed: ['§4.2'], added: ['§10'], dropped: ['§8.3'] });
+  assert.deepEqual(contractDiff(['DPA v4'], cs), []);
+  assert.equal(renewalSummary({ name: 'H' }, [['SLA', 'x', 0, 'holds', '', '', '']], { diffs: [d] }), 'H signed 1 promise on record. No open work would break any of them. DPA v4 is on record: moving them from DPA v3 changes §4.2; adds §10; drops §8.3.');
+});
+
+test('customerStatement: what the customer may read, with no work item keys or contract value', () => {
+  const t = customerStatement([['DPA v3 §4.2', 'EU only', 30, 'threatened', 'K-1', '', ''], ['DPA v3 §6.1', 'Notice', 60, 'changing', '', 'K-2', '']], '2026-12-20');
+  assert.match(t, /- DPA v3 §4\.2: EU only \(no change planned\)/);
+  assert.match(t, /- DPA v3 §6\.1: Notice \(a change is coming; you will be told at least 60 days before it takes effect\)/);
+  assert.doesNotMatch(t, /K-\d/);
 });

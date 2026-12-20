@@ -634,7 +634,7 @@ export function renewalRows(customer, claims, live, states) {
 }
 // The same rows as a few sentences to read before the call. Columns as in RENEWAL_HEAD.
 // Worst first and short enough to read out; the file has every row.
-export function renewalSummary(customer, rows) {
+export function renewalSummary(customer, rows, { today, diffs = [] } = {}) {
   const rank = { threatened: 0, at_risk: 1 };
   const count = (s) => s.split(' ').length;
   const keys = (s) => (count(s) > 3 ? `${s.split(' ').slice(0, 3).join(' ')} +${count(s) - 3} more` : s);
@@ -645,7 +645,47 @@ export function renewalSummary(customer, rows) {
   return [`${customer.name} signed ${plural(rows.length, 'promise')} on record${at.length ? `; ${at.length} of them ${at.length === 1 ? 'is' : 'are'} at stake from ${plural(work.size, 'open work item')}` : ''}.`,
     at.length ? `Most at stake: ${list(at, 4)}.` : 'No open work would break any of them.',
     told.length ? `Being told about: ${list(told, 5)}.` : '',
-    customer.noticeDays ? `Their notice period is ${plural(customer.noticeDays, 'day')}.` : ''].filter(Boolean).join(' ');
+    customer.noticeDays ? `Their notice period is ${plural(customer.noticeDays, 'day')}.` : '',
+    renewsLine(customer.renewsOn, today),
+    ...diffs.map(diffSentence)].filter(Boolean).join(' ');
+}
+const renewsLine = (day, today) => {
+  if (!day || !today) return '';
+  const n = Math.round((Date.parse(day) - Date.parse(today)) / 864e5);
+  return n < 0 ? `Their renewal date on record, ${day}, has passed.` : `They renew on ${day}, in ${plural(n, 'day')}.`;
+};
+
+// A newer version of a document they signed, already in the register ("DPA v4" next to "DPA v3"):
+// what moving them to it changes, matched by section.
+const versioned = (s) => /^(.*?)\s+v(\d+)$/i.exec(s || '');
+export function contractDiff(documents, claims) {
+  const sources = [...new Set(claims.map((c) => c.source))].map(versioned).filter(Boolean);
+  const of = (src) => new Map(claims.filter((c) => c.source === src).map((c) => [c.section || norm(c.text), c]));
+  const label = (k, c) => c.section || `"${c.text.slice(0, 40)}${c.text.length > 40 ? '…' : ''}"`;
+  return (documents || []).map(versioned).filter(Boolean).flatMap(([doc, name, v]) => {
+    const newer = sources.filter((s) => s[1].toLowerCase() === name.toLowerCase() && Number(s[2]) > Number(v)).sort((a, b) => b[2] - a[2])[0];
+    if (!newer) return [];
+    const before = of(doc);
+    const after = of(newer[0]);
+    return [{
+      from: doc, to: newer[0],
+      changed: [...after].filter(([k, c]) => before.has(k) && norm(before.get(k).text) !== norm(c.text)).map(([k, c]) => label(k, c)),
+      added: [...after].filter(([k]) => !before.has(k)).map(([k, c]) => label(k, c)),
+      dropped: [...before].filter(([k]) => !after.has(k)).map(([k, c]) => label(k, c)),
+    }];
+  });
+}
+export function diffSentence(d) {
+  const parts = [d.changed.length && `changes ${d.changed.join(', ')}`, d.added.length && `adds ${d.added.join(', ')}`, d.dropped.length && `drops ${d.dropped.join(', ')}`].filter(Boolean);
+  return `${d.to} is on record: moving them from ${d.from} ${parts.length ? parts.join('; ') : 'changes no promise'}.`;
+}
+
+// For the customer themselves, a draft for the account manager to read before sending: what each promise says
+// and whether a change is coming. No work item keys, no contract value, no internal decisions.
+export function customerStatement(rows, today) {
+  const status = (r) => (r[3] === 'changing' ? `a change is coming; you will be told${r[2] ? ` at least ${plural(r[2], 'day')}` : ''} before it takes effect` : 'no change planned');
+  return [`The promises in your contracts with us, as of ${today}:`, '', ...rows.map((r) => `- ${r[0]}: ${r[1]} (${status(r)})`), '',
+    'Planned work that would make one of these untrue is held in our tracker until it is changed, or until you have been told with the notice above.'].join('\n');
 }
 export const RENEWAL_HEAD = ['Source', 'Promise', 'Notice (days)', 'Standing now', 'Open work that would break it', 'Changes they are being told about', 'Work so far'];
 
@@ -711,8 +751,9 @@ export function parseCsv(text) {
 // Columns: name, annual value, notice days, documents (split by ;), terms such as "C02=60; C13=exempt" (optional).
 export function customersFromCsv(text) {
   const [head, ...rows] = parseCsv(text);
-  const col = (re) => (head || []).findIndex((h) => re.test(h.toLowerCase()));
-  const at = { name: col(/name|customer/), arr: col(/value|arr|revenue/), notice: col(/notice/), docs: col(/doc|signed|contract/), terms: col(/term|exception/) };
+  const col = (re, not = /$^/) => (head || []).findIndex((h) => re.test(h.toLowerCase()) && !not.test(h.toLowerCase()));
+  // "Contract renewal date", as Salesforce and HubSpot exports name it, is the renewal date, not the documents.
+  const at = { name: col(/name|customer/), arr: col(/value|arr|revenue/), notice: col(/notice/), docs: col(/doc|signed|contract/, /renew/), terms: col(/term|exception/), renews: col(/renew/) };
   if (at.name < 0 || at.docs < 0) throw new Error('The first row must name the columns: name, annual value, notice days, documents, terms.');
   const errors = [];
   const customers = [];
@@ -724,7 +765,10 @@ export function customersFromCsv(text) {
       if (m) c.terms[m[1]] = /exempt/i.test(m[2]) ? { exempt: true } : { noticeDays: Number(m[2]) };
       else errors.push(`Row ${i + 2}: "${t}" is not like C02=60 or C13=exempt.`);
     }
+    const renews = at.renews < 0 ? '' : String(r[at.renews] || '').trim().slice(0, 10);
+    if (renews) c.renewsOn = renews;
     if (!c.name) errors.push(`Row ${i + 2}: no name.`);
+    else if (renews && !(/^\d{4}-\d{2}-\d{2}$/.test(renews) && new Date(renews).toISOString().startsWith(renews))) errors.push(`Row ${i + 2} (${c.name}): the renewal date must look like 2027-03-31.`);
     else if (!Number.isFinite(c.arr) || !Number.isFinite(c.noticeDays) || c.arr < 0 || c.noticeDays < 0) errors.push(`Row ${i + 2} (${c.name}): annual value and notice days must be numbers.`);
     else customers.push(c);
   });

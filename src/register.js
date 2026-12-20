@@ -1,7 +1,7 @@
 // The Benar page: register of promises and customers, imports, exports, questionnaires and sample data.
 import { getAppContext, route } from '@forge/api';
 import { kvs } from '@forge/kvs';
-import { CLAIMS_SCHEMA, ANSWERS_SCHEMA, CONFLICTS_SCHEMA, verifyConflicts, rollout, rolloutWithoutNames, exposure, isOpen, isHeld, isLive, statusLabel, impact, shipping, standing, claimStanding, customersFromCsv, toCsv, adfToText, norm, sealHash, verifySeals, flagdConfig, regoPolicy, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, RENEWAL_HEAD } from './check.js';
+import { CLAIMS_SCHEMA, ANSWERS_SCHEMA, CONFLICTS_SCHEMA, verifyConflicts, rollout, rolloutWithoutNames, exposure, isOpen, isHeld, isLive, statusLabel, impact, shipping, standing, claimStanding, customersFromCsv, toCsv, adfToText, norm, sealHash, verifySeals, flagdConfig, regoPolicy, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, RENEWAL_HEAD, contractDiff, customerStatement } from './check.js';
 import { SAMPLE_CLAIMS, SAMPLE_CUSTOMERS, SAMPLE_ISSUES } from './sample.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
@@ -553,9 +553,11 @@ export async function customerCsv(customerId) {
   if (!cu) throw new Error('That customer is no longer on record.');
   const live = states.filter((s) => isLive(s, issues.get(s.issueKey)));
   const rows = renewalRows(cu, claims, live, states);
-  const summary = renewalSummary(cu, rows);
-  rows.unshift(['', `${cu.name}: ${rows.length} promises signed, annual contract value ${cu.arr || 0}, notice ${cu.noticeDays || 0} days`, '', '', '', '', new Date().toISOString().slice(0, 10)]);
-  return { csv: toCsv(RENEWAL_HEAD, rows), summary };
+  const today = new Date().toISOString().slice(0, 10);
+  const summary = renewalSummary(cu, rows, { today, diffs: contractDiff(cu.documents, claims) });
+  const statement = customerStatement(rows, today);
+  rows.unshift(['', `${cu.name}: ${rows.length} promises signed, annual contract value ${cu.arr || 0}, notice ${cu.noticeDays || 0} days${cu.renewsOn ? `, renews ${cu.renewsOn}` : ''}`, '', '', '', '', today]);
+  return { csv: toCsv(RENEWAL_HEAD, rows), summary, statement };
 }
 
 // With a promise id: the evidence for that one promise, every entry about it or about work that touched it.
