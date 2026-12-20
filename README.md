@@ -80,7 +80,7 @@ Or with this repository as a GitHub Action (`@v1`, or a commit for a fixed versi
     sarif: true   # optional: also to GitHub code scanning; needs security-events: write
 ```
 
-In Bitbucket Pipelines (not run yet: we had no Bitbucket repository to try it in):
+In Bitbucket Pipelines. Not run on Bitbucket itself yet; on 21 December the same image and script ran in Docker the way Pipelines runs a step (`/bin/sh`, Conftest 0.71.1, on [`examples/conftest`](examples/conftest)): the clean file passed and the one that breaks three promises failed with exit code 1.
 
 ```yaml
 - step:
