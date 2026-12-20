@@ -1,7 +1,7 @@
 // The tabs that mostly show things: work items, documents, questionnaire, audit trail, accuracy.
 import React, { useEffect, useState } from 'react';
 import {
-  Box, Button, DynamicTable, EmptyState, FileCard, Heading, Inline, LineChart, Link, Lozenge, ProgressBar, SectionMessage, Select, Spinner, Stack, Strong, Text, TextArea, User, xcss,
+  Box, Button, DynamicTable, EmptyState, FileCard, Heading, HorizontalBarChart, Inline, LineChart, Link, Lozenge, ProgressBar, SectionMessage, Select, Spinner, Stack, Strong, Text, TextArea, User, xcss,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 import { FlagExport, Objection, cell, head, money, panel, saveFile, useAct } from './common.jsx';
@@ -44,9 +44,14 @@ export function WorkItems({ data, projects, reload }) {
   const [message, setMessage] = useState(null);
   const { busy, act, errorBox } = useAct();
   const byApps = data.items.some((s) => s.byApp); // a column that is empty everywhere only confuses
+  // Where the money is: the yearly contract value signed on each promise that open work would make untrue.
+  const stake = data.claims.filter((c) => ['threatened', 'at_risk'].includes(c.standing) && c.signedArr > 0)
+    .sort((a, b) => b.signedArr - a.signedArr).slice(0, 8).reverse() // the chart draws the first row at the bottom
+    .map((c) => ({ promise: `${c.source} ${c.section || ''}`.trim(), value: c.signedArr }));
   return (
     <Stack space="space.200">
       {errorBox}
+      {stake.length > 1 ? <HorizontalBarChart data={stake} xAccessor="promise" yAccessor="value" title="Contract value per promise that open work would break, $ a year" height={60 + 40 * stake.length} /> : null}
       {data.items.length ? (
         <DynamicTable
           rowsPerPage={20}

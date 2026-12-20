@@ -80,7 +80,7 @@ function Finding({ f, onDecide, onReopen, onAnswer, busy }) {
         ) : f.open ? (
           <Stack space="space.100">
             <Inline space="space.050" rowSpace="space.050" shouldWrap>
-              <Button onClick={() => setNoteFor('redesign')} isDisabled={busy}>Change the design</Button>
+              <Button appearance="primary" onClick={() => setNoteFor('redesign')} isDisabled={busy}>Change the design</Button>
               <Button onClick={() => submit('notify')} isDisabled={busy}>Notify customers</Button>
               <Button onClick={() => submit('revise')} isDisabled={busy}>{f.asksOwner ? 'Ask to revise the promise' : 'Revise the promise'}</Button>
               <Button appearance="subtle" onClick={() => setNoteFor('not_affected')} isDisabled={busy}>Not affected</Button>

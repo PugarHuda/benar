@@ -8,7 +8,7 @@ Contract tools tell you what you promised. Benar stops the work item that would 
 
 Policy checkers enforce internal rules on fields, such as an amount or an approval. Benar reads the plan as people wrote it, in the summary, description, comments and subtasks, and weighs it against what customers were promised, with the customers, contract value and notice periods behind each promise.
 
-![The Benar page: share of promises that hold, work items with open findings, customers affected, contract value at risk, and one sentence on who renews first](docs/overview.png)
+![The Benar page: share of promises that hold, work items with open findings, customers affected and contract value at risk, then a red box with the money at stake, who renews first and the one work item to open first](docs/overview.png)
 
 The same promises fail a pull request. In [an example repository](https://github.com/PugarHuda/benar-action-demo/pull/1), a Terraform change breaks three of them:
 
@@ -152,7 +152,7 @@ forge deploy -e development
 forge install --site <site>.atlassian.net -p Jira -e development
 ```
 
-The code running in production for judging is tagged `v3.52-codegeist` (production version 3.52.0).
+The code running in production for judging is tagged `v3.53-codegeist` (production version 3.53.0).
 
 On this machine, run the Forge CLI through `./fg` (Git Bash) or `fg.cmd` (PowerShell). They run it on a bundled Node 24.
 

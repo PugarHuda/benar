@@ -102,7 +102,7 @@ export async function registerView() {
   const touched = new Map();
   for (const st of states) for (const f of st.findings) if (st.checkedAt > (touched.get(f.claimId) || '')) touched.set(f.claimId, st.checkedAt);
   return {
-    claims: claims.map((c) => ({ ...c, standing: claimStanding(c.id, live), cost: held.get(c.id) || { items: 0, days: 0 }, ...(() => { const e = exposure([c.id], claims, customers); return { signed: e.count, costLine: promiseCost(held.get(c.id), promiseRecord(c.id, states), e) }; })(), touched: touched.get(c.id) || null, waived: waived(c.id, states), record: promiseRecord(c.id, states), reviseTask: revising.find((r) => r.key === `revise:${c.id}`)?.value || null })),
+    claims: claims.map((c) => ({ ...c, standing: claimStanding(c.id, live), cost: held.get(c.id) || { items: 0, days: 0 }, ...(() => { const e = exposure([c.id], claims, customers); return { signed: e.count, signedArr: e.arr, costLine: promiseCost(held.get(c.id), promiseRecord(c.id, states), e) }; })(), touched: touched.get(c.id) || null, waived: waived(c.id, states), record: promiseRecord(c.id, states), reviseTask: revising.find((r) => r.key === `revise:${c.id}`)?.value || null })),
     customers: admin ? customers.map((c) => ({ ...c, ...perCustomer.get(c.id) })) : [],
     ended: ended.map((e) => ({ id: e.value.id, text: e.value.text, source: `${e.value.source} ${e.value.section || ''}`.trim(), until: e.value.until })).sort((a, b) => b.until.localeCompare(a.until)),
     isAdmin: admin,

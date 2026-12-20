@@ -94,6 +94,21 @@ function StartHere({ data }) {
   );
 }
 
+// What is at stake, first: the money, the renewal that comes first, and the one work item to open.
+function Headline({ data }) {
+  const top = data.items.find((s) => s.open); // items come sorted: open first, then impact, then contract value
+  if (!top || !data.summary) return data.summary ? <Text>{data.summary}</Text> : null;
+  const title = data.atRisk.arr ? `${money(data.atRisk.arr)} a year of contracts is at stake` : 'Open work would break promises on record';
+  return (
+    <SectionMessage appearance="error" title={title}>
+      <Stack space="space.100">
+        <Text>{data.summary}</Text>
+        <Text>Start with <Link href={`/browse/${top.issueKey}`}>{`${top.issueKey}${top.summary ? ` ${top.summary}` : ''}`}</Link>{`: ${top.promises.length === 1 ? `it breaks ${top.promises[0]}` : `it breaks ${top.promises.length} promises`}${top.total?.count ? `, signed by ${top.total.count} customer${top.total.count === 1 ? '' : 's'}` : ''}.`}</Text>
+      </Stack>
+    </SectionMessage>
+  );
+}
+
 function App() {
   const [data, setData] = useState(null);
   const [projects, setProjects] = useState([]);
@@ -115,9 +130,9 @@ function App() {
         <Stat label="Customers affected" value={String(data.atRisk.count)} />
         <Stat label="Contract value at risk" value={money(data.atRisk.arr)} tone={data.atRisk.arr ? 'color.text.danger' : undefined} />
       </Inline>
-      {data.summary ? <Text>{data.summary}</Text> : null}
+      <Headline data={data} />
       {data.isAdmin ? <StartHere data={data} /> : null}
-      {data.isAdmin ? <Sample hasData={data.claims.length > 0} reload={reload} refresh={refresh} projects={projects} /> : null}
+      {data.isAdmin && !data.claims.length ? <Sample hasData={false} reload={reload} refresh={refresh} projects={projects} /> : null}
       <Tabs id="benar-tabs">
         <TabList>
           <Tab>Work items</Tab>
@@ -136,6 +151,7 @@ function App() {
         <TabPanel><Box xcss={tab}><Audit data={data} /></Box></TabPanel>
         <TabPanel><Box xcss={tab}><Accuracy data={data} reload={reload} /></Box></TabPanel>
       </Tabs>
+      {data.isAdmin && data.claims.length ? <Sample hasData reload={reload} refresh={refresh} projects={projects} /> : null}
       <Footer data={data} reload={reload} />
     </Stack>
   );
