@@ -145,8 +145,8 @@ function replaceInRun(nodes, find, replace) {
 // Replace exact words in the summary and the description, keeping the formatting. Edits that match nothing are dropped.
 // A safe version may not state as done what nobody said was done. The model is told so; this catches it when it does
 // anyway: "already listed", "has been approved" and the like, found in the new text but in neither the old one nor a promise.
-// ponytail: a phrase list, not understanding; it misses "Acme is our approved vendor". Add phrases as reviews find them.
-const DONE = /\b(?:already|has been|have been|is now|are now|was|were)\s+(?:(?:formally|fully|officially)\s+)?(?:listed|approved|signed|added|notified|certified|registered|agreed|reviewed|audited|accepted)\b[^.;\n]*/gi;
+// ponytail: a phrase list, not understanding; it misses "legal is fine with Acme". Add phrases as reviews find them.
+const DONE = /\b(?:already|has been|have been|is now|are now|was|were)\s+(?:(?:formally|fully|officially)\s+)?(?:listed|approved|signed|added|notified|certified|registered|agreed|reviewed|audited|accepted|confirmed|cleared|vetted|allowlisted|whitelisted)\b[^.;\n]*|\b(?:is|are)\s+(?:an?|our|the)\s+(?:approved|listed|certified|registered|vetted)\s+(?:vendor|subprocessor|sub-processor|provider|processor)s?\b[^.;\n]*/gi;
 export function statedAsDone(before, after, claims) {
   const known = norm(`${before}\n${claims.map((c) => c.text).join('\n')}`);
   // Compared on the verb and the word after it ("approved by"), so a sentence the work item already had may be extended.

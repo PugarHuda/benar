@@ -309,6 +309,8 @@ test('a safe version may not state as done what nobody said', () => {
 
 test('a condition is not a claim that something was done', () => {
   assert.deepEqual(statedAsDone('Send voice notes to Deepgram.', 'Send voice notes to Deepgram once customers have been notified of it.', []), []);
+  assert.deepEqual(statedAsDone('Send voice notes to Acme.', 'Send voice notes to Acme, which is our approved vendor for speech.', []), ['is our approved vendor for speech']);
+  assert.deepEqual(statedAsDone('Use Acme.', 'Use Acme; it was vetted by security last week.', []), ['was vetted by security last week']);
 });
 
 test('the recorded safe versions belong to the sample text', async () => {
