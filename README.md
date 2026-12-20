@@ -8,6 +8,12 @@ Contract tools tell you what you promised. Benar stops the work item that would 
 
 Policy checkers enforce internal rules on fields, such as an amount or an approval. Benar reads the plan as people wrote it, in the summary, description, comments and subtasks, and weighs it against what customers were promised, with the customers, contract value and notice periods behind each promise.
 
+![The Benar page: share of promises that hold, work items with open findings, customers affected, contract value at risk, and one sentence on who renews first](docs/overview.png)
+
+The same promises fail a pull request. In [an example repository](https://github.com/PugarHuda/benar-action-demo/pull/1), a Terraform change breaks three of them:
+
+![A GitHub pull request in benar-action-demo with three failed checks, each naming the promise it breaks: Security Addendum v2 §2.1 on TLS, DPA v3 §6.1 on Datadog, DPA v3 §4.2 on us-east-1](docs/action-pr.png)
+
 ## What it does
 
 - **Checks automatically.** A trigger queues every created work item, every edited summary or description and every new comment for a check against all active promises. Checks run in the background. Subtask summaries are read as part of the plan, and a new or renamed subtask has its parent checked again. Like comments, they can add a finding, never remove one: only an edit or a decision does that. When an edit makes a finding go away, the audit trail records who edited it and the words that are gone, and a comment on the work item tells the promise owner.
