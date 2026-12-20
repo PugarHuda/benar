@@ -20,7 +20,8 @@ promises := [
 			"eu-west-1"
 		],
 		"vendors": [],
-		"min_tls": 0
+		"min_tls": 0,
+		"warn": false
 	},
 	{
 		"source": "DPA v3 §6.1",
@@ -30,14 +31,16 @@ promises := [
 			"aws",
 			"mailgun"
 		],
-		"min_tls": 0
+		"min_tls": 0,
+		"warn": false
 	},
 	{
 		"source": "Security Addendum v2 §2.1",
 		"text": "All Customer Data is encrypted at rest with AES-256 and in transit with TLS 1.2 or higher. Signed by 7 customers.",
 		"regions": [],
 		"vendors": [],
-		"min_tls": 1.2
+		"min_tls": 1.2,
+		"warn": false
 	}
 ]
 
@@ -281,6 +284,17 @@ places := [
 	}
 ]
 
+# A promise enforced as a warning in Jira warns here too: Conftest reports it without failing the check.
+deny contains b.msg if {
+	some b in breaks
+	not b.warn
+}
+
+warn contains b.msg if {
+	some b in breaks
+	b.warn
+}
+
 providers := [
 	{
 		"prefix": "algolia_",
@@ -364,7 +378,7 @@ providers := [
 	}
 ]
 
-deny contains msg if {
+breaks contains {"warn": p.warn, "msg": msg} if {
 	some p in promises
 	count(p.regions) > 0
 	walk(input, [path, value])
@@ -374,7 +388,7 @@ deny contains msg if {
 	msg := sprintf("%s: region %s at %s is not allowed (allowed: %s). Promise: %s", [p.source, lower(found), json.marshal(path), concat(", ", p.regions), p.text])
 }
 
-deny contains msg if {
+breaks contains {"warn": p.warn, "msg": msg} if {
 	some p in promises
 	count(p.vendors) > 0
 	walk(input, [path, value])
@@ -384,7 +398,7 @@ deny contains msg if {
 	msg := sprintf("%s: vendor %s at %s is not approved (approved: %s). Promise: %s", [p.source, found, json.marshal(path), concat(", ", p.vendors), p.text])
 }
 
-deny contains msg if {
+breaks contains {"warn": p.warn, "msg": msg} if {
 	some p in promises
 	p.min_tls > 0
 	walk(input, [path, value])
@@ -394,7 +408,7 @@ deny contains msg if {
 	msg := sprintf("%s: %s at %s is below TLS %v. Promise: %s", [p.source, found, json.marshal(path), p.min_tls, p.text])
 }
 
-deny contains msg if {
+breaks contains {"warn": p.warn, "msg": msg} if {
 	some p in promises
 	count(p.regions) > 0
 	walk(input, [path, value])
@@ -405,7 +419,7 @@ deny contains msg if {
 	msg := sprintf("%s: %s at %s is not an allowed region (it is %s; allowed: %s). Promise: %s", [p.source, regex.find_n(place.pattern, value, 1)[0], json.marshal(path), concat(", ", place.ids), concat(", ", p.regions), p.text])
 }
 
-deny contains msg if {
+breaks contains {"warn": p.warn, "msg": msg} if {
 	some p in promises
 	count(p.vendors) > 0
 	walk(input, [path, _])
