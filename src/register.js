@@ -10,7 +10,7 @@ import { INDEPENDENT_CASES } from './bench-independent.js';
 import { QUESTION_CASES } from './bench-questions.js';
 import { NEGATED_CASES } from './bench-negated.js';
 import { BLIND2_CASES } from './bench-blind2.js';
-import { askModel, withExposure, hideNames, runBenchmark, benchSafeVersions, OVERDUE_DAYS } from './checks.js';
+import { askModel, withExposure, hideNames, runBenchmark, benchSafeVersions, OVERDUE_DAYS, finishedWork, shippedByRules } from './checks.js';
 import {
   DAILY_CHECK_LIMIT, entriesByPrefix, listClaims, listCustomers, listStates, listAudit, bumpClaimsVersion, usedToday, failuresToday, useCheckBudget,
   today, newId, audit, jira, confluence, isAdmin, requireAdmin, fetchIssues, createIssue, para, createLinkedTask,
@@ -509,6 +509,13 @@ export async function weeklyDigest(now = new Date()) {
   const owed = new Map();
   const due = renewalsDue(customers, claims, now);
   const reviews = reviewsDue(claims, now);
+  // A weekly control test, rules only: work finished in the last 7 days against every promise with limits.
+  // Counts only, so an owner never reads a key they may not see; the Benar page names them.
+  const done = await finishedWork(7, 'app').catch(() => []);
+  for (const c of done.length ? claims.filter((x) => x.owner) : []) {
+    const hits = await shippedByRules(c, done);
+    if (hits.length) reviews.set(c.owner, [...(reviews.get(c.owner) || []), `${c.source} ${c.section || ''}`.trim() + `: this week's rules test found ${hits.length} finished work ${hits.length === 1 ? 'item that names' : 'items that name'} something it does not allow. Ask the Benar agent in Rovo (or the check-done-work MCP tool) which ones.`]);
+  }
   for (const s of all.filter((x) => isLive(x, issues.get(x.issueKey)))) {
     for (const f of s.findings) {
       const c = claims.find((x) => x.id === f.claimId);

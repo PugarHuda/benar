@@ -615,12 +615,13 @@ export async function runPreview(id) {
 // Rules only, no AI and no check budget: work finished in the last 90 days that names a region, vendor or TLS
 // version this promise does not allow. Searched as the person asking, so only work they can see is named.
 // ponytail: newest 100 only; page through if a site finishes more.
-export async function shippedByRules(claim) {
-  if (!(claim.regions?.length || claim.vendors?.length || claim.minTls)) return [];
-  const jql = 'statusCategory = Done AND resolved >= -90d ORDER BY resolved DESC';
-  const r = await jira(route`/rest/api/3/search/jql`, { method: 'POST', body: JSON.stringify({ jql, fields: ['summary', 'description'], maxResults: 100 }) }, 'user');
+const hasLimits = (c) => Boolean(c.regions?.length || c.vendors?.length || c.minTls);
+export const finishedWork = async (days, as) => (await jira(route`/rest/api/3/search/jql`, { method: 'POST', body: JSON.stringify({ jql: `statusCategory = Done AND resolved >= -${days}d ORDER BY resolved DESC`, fields: ['summary', 'description'], maxResults: 100 }) }, as)).issues || [];
+export async function shippedByRules(claim, issues) {
+  if (!hasLimits(claim)) return [];
+  issues ||= await finishedWork(90, 'user');
   // Benar's own tasks (a customer notice quotes the change it is about) are not work that shipped.
-  const hits = (r.issues || []).map((i) => {
+  const hits = issues.map((i) => {
     const [f] = applyRules([], [claim], `${i.fields.summary || ''}\n\n${adfToText(i.fields.description)}`);
     return f && { issueKey: i.key, summary: i.fields.summary, why: f.why };
   }).filter(Boolean);
