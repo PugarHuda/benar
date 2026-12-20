@@ -49,6 +49,12 @@ function Preview({ result, busy, onSave, onCancel, isNew, signers = [] }) {
         </SectionMessage>
       ) : null}
       {list('finished, conflict already', 'removed', already)}
+      {result.shipped?.length ? (
+        <SectionMessage appearance="warning" title={`${result.shipped.length} finished in the last 90 days ${result.shipped.length === 1 ? 'names' : 'name'} something it does not allow`}>
+          <Text>Found by the promise's limits alone (regions, vendors, TLS), without the AI check.</Text>
+          {result.shipped.map((r) => <Text key={r.issueKey}><Link href={`/browse/${r.issueKey}`}>{`${r.issueKey} ${r.summary}`}</Link>{`: ${r.why}`}</Text>)}
+        </SectionMessage>
+      ) : null}
       <Text color="color.text.subtle">{`Tried on ${rows.length} open work items${all.length > rows.length ? ` and ${all.length - rows.length} finished in the last 30 days` : ''}. ${rows.length - safe.length - broken.length - same.length} open ones are not affected either way.`}</Text>
       <Inline><ButtonGroup>
         <Button appearance="primary" isDisabled={busy} onClick={onSave}>{isNew ? 'Add this promise' : 'Save this wording'}</Button>
