@@ -596,7 +596,7 @@ export function promiseRecord(claimId, states) {
 // What keeping a promise has cost so far, next to what it is worth: a renewal is the time to change wording that keeps costing.
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 export function promiseCost(cost, record, signers) {
-  const recent = cost?.recent ? ` (${cost.recent} in the last 30 days)` : '';
+  const recent = cost?.recent && cost.recent < cost.items ? ` (${cost.recent} in the last 30 days)` : '';
   const parts = [cost?.days ? `held ${plural(cost.items, 'work item')}${recent} for ${plural(cost.days, 'day')}` : '', record?.waived ? `was marked not affected ${plural(record.waived, 'time')}` : ''].filter(Boolean);
   if (!parts.length) return null;
   const worth = signers?.count ? ` ${plural(signers.count, 'customer')} signed it ($${signers.arr.toLocaleString('en-US')} a year): renewal is the time to change wording that keeps costing.` : '';

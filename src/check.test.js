@@ -459,6 +459,7 @@ test('promiseCost: work held and waivers next to the contracts behind the promis
   assert.equal(promiseCost({ items: 4, days: 2 }, { waived: 1 }, { count: 10, arr: 2430000 }), 'Cost so far: it held 4 work items for 2 days and was marked not affected 1 time. 10 customers signed it ($2,430,000 a year): renewal is the time to change wording that keeps costing.');
   assert.equal(promiseCost({ items: 1, days: 1 }, { waived: 0 }, { count: 0, arr: 0 }), 'Cost so far: it held 1 work item for 1 day.');
   assert.equal(promiseCost({ items: 5, days: 9, recent: 2 }, { waived: 0 }, null), 'Cost so far: it held 5 work items (2 in the last 30 days) for 9 days.');
+  assert.equal(promiseCost({ items: 2, days: 3, recent: 2 }, { waived: 0 }, null), 'Cost so far: it held 2 work items for 3 days.');
 });
 
 test('renewalSummary: what is at stake and what they are being told, in sentences', () => {
