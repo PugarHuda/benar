@@ -249,8 +249,9 @@ export function stated(text, re) {
   const out = [];
   let prev = 0;
   for (const m of t.matchAll(re)) {
-    const from = Math.max(prev, t.slice(0, m.index).search(/[^.;:!?\n,]*$/));
-    if (!NOT.test(t.slice(from, m.index).split(/\s+/).slice(-7).join(' '))) out.push(m[0]);
+    // At most 200 characters back, cut at the last clause mark: linear in the text, however long it is.
+    const before = t.slice(Math.max(prev, m.index - 200), m.index).split(/[.;:!?\n,]/).pop();
+    if (!NOT.test(before.split(/\s+/).slice(-7).join(' '))) out.push(m[0]);
     prev = m.index + m[0].length;
   }
   return out;
