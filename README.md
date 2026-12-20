@@ -12,7 +12,7 @@ Policy checkers enforce internal rules on fields, such as an amount or an approv
 
 The same promises fail a pull request. In [an example repository](https://github.com/PugarHuda/benar-action-demo/pull/1), a Terraform change breaks three of them:
 
-![A GitHub pull request in benar-action-demo with three failed checks, each naming the promise it breaks: Security Addendum v2 §2.1 on TLS, DPA v3 §6.1 on Datadog, DPA v3 §4.2 on us-east-1](docs/action-pr.png)
+![A GitHub pull request in benar-action-demo with three failed checks, each naming the promise it breaks and how many customers signed it: Security Addendum v2 §2.1 on TLS, DPA v3 §6.1 on Datadog, DPA v3 §4.2 on us-east-1](docs/action-pr.png)
 
 ## What it does
 
