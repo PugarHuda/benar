@@ -124,6 +124,7 @@ export async function registerView(page = '', me = '') {
     isAdmin: admin,
     me,
     gateMode: gateMode === 'warn' ? 'warn' : 'hold',
+    graph: admin ? await kvs.get('meta:graph').then((g) => (g ? { at: g.at || null, sent: (g.sent || []).length, rejected: g.rejected || 0 } : null)) : null,
     policy: claims.some((c) => c.regions?.length || c.vendors?.length || c.minTls) ? regoPolicy(claims, undefined, await ownerNames(claims), Object.fromEntries(claims.map((c) => [c.id, exposure([c.id], claims, customers).count])), page) : null,
     agents: claims.length ? agentsFile(claims) : null,
     items,

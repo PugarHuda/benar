@@ -252,6 +252,11 @@ export function Audit({ data }) {
       <Text>Every finding, decision, customer notice and change to a promise: who, when, and the words that led to it. Benar only adds entries; it never edits or removes them.</Text>
       {errorBox}
       <GateMode initial={data.gateMode || 'hold'} entries={log.entries} />
+      <SectionMessage appearance={data.graph ? 'success' : 'information'} title={data.graph ? 'Teamwork Graph: connected' : 'Teamwork Graph: not connected'}>
+        <Text>{data.graph
+          ? `${plural(data.graph.sent, 'promise')} sent${data.graph.at ? ` on ${new Date(data.graph.at).toLocaleString()}` : ''}${data.graph.rejected ? `, ${data.graph.rejected} refused (see the app logs)` : ''}. Rovo Search and Chat find them, linked to the work that would make them untrue.`
+          : 'To make promises findable in Rovo Search and Chat, an organization admin opens Atlassian Administration → Connectors → Add connector and picks Benar customer promises. It needs Rovo on the site; Benar works the same without it.'}</Text>
+      </SectionMessage>
       <Seal seal={log.seal} />
       <FileCard fileName={`benar-audit-${new Date().toISOString().slice(0, 10)}.csv`} fileType="text/csv" onDownload={async () => saveFile(`benar-audit-${new Date().toISOString().slice(0, 10)}.csv`, new Blob([`﻿${await invoke('auditCsv')}`], { type: 'text/csv' }))} />
       <DynamicTable
