@@ -634,7 +634,7 @@ export function renewalRows(customer, claims, live, states) {
 }
 // The same rows as a few sentences to read before the call. Columns as in RENEWAL_HEAD.
 // Worst first and short enough to read out; the file has every row.
-export function renewalSummary(customer, rows, { today, diffs = [] } = {}) {
+export function renewalSummary(customer, rows, { today, diffs = [], upgrades = [] } = {}) {
   const rank = { threatened: 0, at_risk: 1 };
   const count = (s) => s.split(' ').length;
   const keys = (s) => (count(s) > 3 ? `${s.split(' ').slice(0, 3).join(' ')} +${count(s) - 3} more` : s);
@@ -647,7 +647,7 @@ export function renewalSummary(customer, rows, { today, diffs = [] } = {}) {
     told.length ? `Being told about: ${list(told, 5)}.` : '',
     customer.noticeDays ? `Their notice period is ${plural(customer.noticeDays, 'day')}.` : '',
     renewsLine(customer.renewsOn, today),
-    ...diffs.map(diffSentence)].filter(Boolean).join(' ');
+    ...diffs.map(diffSentence), ...upgrades].filter(Boolean).join(' ');
 }
 const renewsLine = (day, today) => {
   if (!day || !today) return '';
@@ -658,11 +658,16 @@ const renewsLine = (day, today) => {
 // A newer version of a document they signed, already in the register ("DPA v4" next to "DPA v3"):
 // what moving them to it changes, matched by section.
 const versioned = (s) => /^(.*?)\s+v(\d+)$/i.exec(s || '');
+// One promise's place in its document: "§4.2", "4.2" and "Section 4.2" are the same section. Without a section, its
+// topic when no other promise of that document shares it, so reworded text still pairs up; otherwise its text.
+const byPlace = (list) => {
+  const topics = list.filter((c) => !c.section && c.topic).map((c) => norm(c.topic));
+  return new Map(list.map((c) => [c.section ? norm(c.section).replace(/^(§|section|clause|article|art\.)\s*/, '')
+    : c.topic && topics.filter((t) => t === norm(c.topic)).length === 1 ? `topic: ${norm(c.topic)}` : norm(c.text), c]));
+};
 export function contractDiff(documents, claims) {
   const sources = [...new Set(claims.map((c) => c.source))].map(versioned).filter(Boolean);
-  // "§4.2", "4.2" and "Section 4.2" are the same section.
-  const key = (c) => (c.section ? norm(c.section).replace(/^(§|section|clause|article|art\.)\s*/, '') : norm(c.text));
-  const of = (src) => new Map(claims.filter((c) => c.source === src).map((c) => [key(c), c]));
+  const of = (src) => byPlace(claims.filter((c) => c.source === src));
   const label = (k, c) => c.section || `"${c.text.slice(0, 40)}${c.text.length > 40 ? '…' : ''}"`;
   return (documents || []).map(versioned).filter(Boolean).flatMap(([doc, name, v]) => {
     const newer = sources.filter((s) => s[1].toLowerCase() === name.toLowerCase() && Number(s[2]) > Number(v)).sort((a, b) => b[2] - a[2])[0];
@@ -679,6 +684,31 @@ export function contractDiff(documents, claims) {
 }
 const diffParts = (d) => [d.changed.length && `changes ${d.changed.join(', ')}`, d.added.length && `adds ${d.added.join(', ')}`, d.dropped.length && `drops ${d.dropped.join(', ')}`].filter(Boolean).join('; ') || 'changes no promise';
 export const diffSentence = (d) => `${d.to} is on record: moving them from ${d.from} ${diffParts(d)}.`;
+
+// What moving a customer to the newer version does to work held now by a section whose wording changes. Decided by the
+// promise's limits where the new wording has them (the work's region, vendor or TLS version against them); work held by
+// the model alone needs a check against the new wording. ponytail: limits only, no model call.
+export function upgradeEffect(d, claims, live) {
+  const before = byPlace(claims.filter((c) => c.source === d.from));
+  const after = byPlace(claims.filter((c) => c.source === d.to));
+  const ctx = { vendor: vendorPattern(claims) };
+  const still = []; const freed = []; const check = [];
+  for (const [k, old] of before) {
+    const nu = after.get(k);
+    if (!nu || norm(nu.text) === norm(old.text)) continue;
+    const at = nu.section || k;
+    for (const st of live) {
+      const f = st.findings.find((x) => x.claimId === old.id && isOpen(x));
+      if (!f) continue;
+      if (!f.rule?.length || !LIMITS.some((l) => !l.onlyConfirms && l.on(nu))) { check.push(`${st.issueKey} (${at})`); continue; }
+      const hits = limitHits(nu, f.rule.map((h) => h.replace(/\s*\(.*\)$/, '')).join('; '), ctx).filter((x) => !x.l.onlyConfirms).flatMap((x) => x.hits);
+      (hits.length ? still : freed).push(hits.length ? `${st.issueKey} (${at}: ${hits[0]})` : `${st.issueKey} (${at})`);
+    }
+  }
+  const parts = [still.length && `still breaks ${still.join(', ')}`, freed.length && `would no longer hold ${freed.join(', ')} for them`,
+    check.length && `needs a fresh check of ${check.join(', ')}, held by the AI check alone`].filter(Boolean);
+  return parts.length ? `Moving them to ${d.to} ${parts.join('; ')}.` : '';
+}
 
 // A document being read in, named like a newer version of one on record ("DPA v4" when "DPA v3" is):
 // what it changes, before any of its promises is kept. No extra model call: it uses what was read.

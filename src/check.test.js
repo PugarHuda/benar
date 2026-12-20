@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gateDecision, doneRecently, gateVerdict as verdictOf, gateOutcome, dueForReview, ownerMustDecide, REVIEW_DAYS, parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig, appAuthor, regoPolicy, commentBody, tlsNumber, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, vendorPattern, contractDiff, customerStatement, renewalsDue, compareWithRecord } from './check.js';
+import { gateDecision, doneRecently, gateVerdict as verdictOf, gateOutcome, dueForReview, ownerMustDecide, REVIEW_DAYS, parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig, appAuthor, regoPolicy, commentBody, tlsNumber, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, vendorPattern, contractDiff, customerStatement, renewalsDue, compareWithRecord, upgradeEffect } from './check.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
 import { CONTEXT_CASES } from './bench-context.js';
@@ -532,4 +532,28 @@ test('compareWithRecord: a newer version being read in, compared by section befo
   assert.equal(compareWithRecord('DPA v4', [{ section: '§4.2', text: 'EU  only' }, { section: '§8.3', text: '30 days' }], claims), 'Compared with DPA v3 on record, DPA v4 changes no promise.');
   assert.equal(compareWithRecord('DPA v2', read, claims), null);
   assert.equal(compareWithRecord('Trust Center', read, claims), null);
+});
+
+test('upgradeEffect: held work against the new wording, by its limits', () => {
+  const claims = [
+    { id: 'A', source: 'DPA v3', section: '§4.2', text: 'EU only', regions: ['eu-central-1'] },
+    { id: 'B', source: 'DPA v4', section: '§4.2', text: 'EU or UK', regions: ['eu-central-1', 'eu-west-2'] },
+    { id: 'C', source: 'DPA v3', section: '§6.1', text: 'listed vendors' },
+    { id: 'D', source: 'DPA v4', section: '§6.1', text: 'listed vendors, with notice' },
+  ];
+  const held = (key, claimId, rule) => ({ issueKey: key, findings: [{ claimId, verdict: 'breaks', ...(rule ? { rule } : {}) }] });
+  const live = [held('K-1', 'A', ['us-east-1']), held('K-2', 'A', ['London (eu-west-2, europe-west2, uksouth)']), held('K-3', 'C'),
+    { issueKey: 'K-4', findings: [{ claimId: 'A', verdict: 'breaks', rule: ['us-east-1'], decision: { type: 'not_affected' } }] }];
+  const [d] = contractDiff(['DPA v3'], claims);
+  assert.equal(upgradeEffect(d, claims, live), 'Moving them to DPA v4 still breaks K-1 (§4.2: us-east-1); would no longer hold K-2 (§4.2) for them; needs a fresh check of K-3 (§6.1), held by the AI check alone.');
+  assert.equal(upgradeEffect(d, claims, []), '');
+});
+
+test('contractDiff: promises without a section pair up by topic when it is unique in the document', () => {
+  const cs = [{ source: 'Trust v1', topic: 'Data location', text: 'EU only' }, { source: 'Trust v2', topic: 'Data location', text: 'EU or UK' },
+    { source: 'Trust v1', topic: 'Backups', text: 'daily' }, { source: 'Trust v1', topic: 'Backups', text: 'kept 30 days' }];
+  const [d] = contractDiff(['Trust v1'], cs);
+  assert.deepEqual(d.changed, ['"EU or UK"']);
+  assert.deepEqual(d.added, []);
+  assert.equal(d.dropped.length, 2);
 });
