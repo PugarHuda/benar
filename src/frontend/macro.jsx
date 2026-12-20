@@ -47,6 +47,7 @@ function App() {
             <Lozenge appearance={STANDING[p.standing].appearance}>{STANDING[p.standing].label}</Lozenge>
           </Inline>
           <Text>{p.text}</Text>
+          {p.open ? <Text size="small">{`${p.open} open work item${p.open === 1 ? '' : 's'} in Jira would make this untrue if shipped as planned.`}</Text> : null}
         </Stack>
       ))}
     </Stack>

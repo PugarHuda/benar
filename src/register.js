@@ -330,8 +330,9 @@ export async function documentStatus(source) {
   const states = all.filter((s) => s.findings.some((f) => mine.some((c) => c.id === f.claimId)));
   const issues = await fetchIssues(states.map((s) => s.issueKey), 'app');
   const live = states.filter((s) => isLive(s, issues.get(s.issueKey)));
-  const last = all.map((s) => s.checkedAt).sort().pop() || null;
-  return { found: true, source, lastCheckedAt: last, promises: mine.map((c) => ({ id: c.id, text: c.text, section: c.section, topic: c.topic, standing: claimStanding(c.id, live) })) };
+  const last = all.map((s) => s.checkedAt).filter(Boolean).sort().pop() || null;
+  return { found: true, source, lastCheckedAt: last, promises: mine.map((c) => ({ id: c.id, text: c.text, section: c.section, topic: c.topic, standing: claimStanding(c.id, live), open: live.filter((st) => st.findings.some((f) => f.claimId === c.id && isOpen(f))).length })) };
+  // ponytail: a count, not the work items: readers of the page may have no access to them in Jira.
 }
 
 // ---------- promises that contradict each other ----------

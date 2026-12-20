@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gateDecision, doneRecently, gateVerdict as verdictOf, gateOutcome, dueForReview, ownerMustDecide, REVIEW_DAYS, parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig, appAuthor, regoPolicy, commentBody, tlsNumber, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, vendorPattern, contractDiff, customerStatement, renewalsDue, compareWithRecord, upgradeEffect, overview } from './check.js';
+import { gateDecision, doneRecently, gateVerdict as verdictOf, gateOutcome, dueForReview, ownerMustDecide, REVIEW_DAYS, parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig, appAuthor, regoPolicy, commentBody, tlsNumber, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, vendorPattern, contractDiff, customerStatement, renewalsDue, compareWithRecord, upgradeEffect, overview, stated } from './check.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
 import { CONTEXT_CASES } from './bench-context.js';
@@ -600,9 +600,13 @@ test('overview: the top of the page in words', () => {
 
 test('set 5: the rules on changes that say they are not using something', () => {
   const notes = Object.fromEntries(NEGATED_CASES.map((c) => [c.id, applyRules([], SAMPLE_CLAIMS, c.text).map((f) => f.claimId)]));
-  // Denied, so no note: "will not put a replica in", "move the backups off", "remove the snippet".
-  assert.deepEqual([notes.x01, notes.x04, notes.x05], [[], [], []]);
-  // ponytail: still a note, which holds nothing: "compared SendGrid", "asked for TLS 1.0" say nothing about use.
-  assert.deepEqual([notes.x02, notes.x03], [['C02'], ['C05']]);
+  // Denied, so no note: "will not put a replica in", "move the backups off", "remove the snippet", and the last
+  // word on TLS 1.0 is "not re-enabling".
+  assert.deepEqual([notes.x01, notes.x03, notes.x04, notes.x05], [[], [], [], []]);
+  // ponytail: still a note, which holds nothing: "compared SendGrid" says nothing about use.
+  assert.deepEqual(notes.x02, ['C02']);
   assert.deepEqual([notes.x06, notes.x07, notes.x08], [['C01'], ['C02'], ['C05']]);
+  // "Drop the snippet on" puts it there, and a denial earlier on does not undo a later use.
+  assert.deepEqual(stated('Drop the Hotjar snippet on the setup wizard.', /hotjar/gi), ['Hotjar']);
+  assert.deepEqual(stated('We will not use Datadog for logs. Send traces to Datadog.', /datadog/gi), ['Datadog']);
 });

@@ -248,14 +248,22 @@ const NOT = /\b(?:not|never|no longer|(?:do|does|did|wo|ca|should|must|is|are|wa
 export function stated(text, re) {
   const t = String(text || '');
   const out = [];
+  const last = new Map();
   let prev = 0;
   for (const m of t.matchAll(re)) {
     // At most 200 characters back, cut at the last clause mark: linear in the text, however long it is.
     const before = t.slice(Math.max(prev, m.index - 200), m.index).split(/[.;:!?\n,]/).pop();
-    if (!NOT.test(before.trim().split(/\s+/).slice(-7).join(' '))) out.push(m[0]);
+    const words = before.trim().split(/\s+/).slice(-7).join(' ');
+    // "Drop the Hotjar snippet on the wizard" puts it there.
+    const placed = /\bdrop\w*\b/i.test(words) && /^\s*(?:\S+\s+){0,2}(?:on|onto|into)\b/i.test(t.slice(m.index + m[0].length, m.index + m[0].length + 40));
+    const denied = NOT.test(words) && !placed;
+    if (!denied) out.push(m[0]);
+    last.set(m[0].toLowerCase(), denied);
     prev = m.index + m[0].length;
   }
-  return out;
+  // The last word on a name wins: "asked for TLS 1.0. We are not re-enabling TLS 1.0" uses none.
+  // ponytail: misses "Send traces to Datadog. We don't use Datadog for logs", which the model still reads.
+  return out.filter((s) => !last.get(s.toLowerCase()));
 }
 // What people write instead of the region id. A place can hold a region of several clouds, so a mention of it is
 // allowed when any of them is: "Frankfurt" is fine for a promise that lists eu-central-1 or europe-west3.
