@@ -5,7 +5,7 @@ import { kvs } from '@forge/kvs';
 import * as checks from './checks.js';
 import * as register from './register.js';
 import { isOpen, statusLabel, agentsFile } from './check.js';
-import { requireAdmin, requireIssue, requireJiraUser, markPending, useCheckBudget, listClaims, listCustomers, getState, claimsVersion, audit, textHash, jira, noteFailure, clearFailure, failuresToday } from './store.js';
+import { requireAdmin, requireIssue, requireJiraUser, markPending, useCheckBudget, listClaims, listCustomers, listStates, getState, claimsVersion, audit, textHash, jira, noteFailure, clearFailure, failuresToday } from './store.js';
 import { route } from '@forge/api';
 
 const queue = new Queue({ key: 'benar-checks' });
@@ -17,7 +17,9 @@ const resolver = new Resolver();
 const issueKeyOf = (context) => context.extension?.issue?.key;
 
 resolver.define('issueView', ({ context }) => checks.issueView(issueKeyOf(context), context.accountId));
+// A forced check is paid for from the site's daily allowance, so it needs edit rights like a decision.
 resolver.define('recheck', async ({ context }) => {
+  await requireIssue(issueKeyOf(context), 'EDIT_ISSUES');
   await check(issueKeyOf(context), true);
   return { queued: true };
 });
@@ -177,7 +179,8 @@ export async function onIssueEvent(event) {
   if ((changed.includes('status') || changed.includes('Attachment')) && (await kvs.get(`notice:${key}`))) await job({ type: 'notice', taskKey: key, actor: event.atlassianId });
   const created = event.eventType === 'avi:jira:created:issue';
   if (created || changed.includes('labels') || changed.includes('description')) await job({ type: 'questionnaire', issueKey: key });
-  if (!created && !changed.includes('summary') && !changed.includes('description')) return;
+  // A moved work item gets a new key, and Benar's record is under the old one: judge it again under the new key.
+  if (!created && !['summary', 'description', 'Key', 'project'].some((f) => changed.includes(f))) return;
   await markPending(key);
   await check(key, false, event.atlassianId);
   // A subtask is part of its parent's plan: a new or renamed one means the parent is judged again.
@@ -204,6 +207,8 @@ export async function daily() {
   await register.sealAudit();
   await checks.reviewDecisions();
   await register.weeklyDigest();
+  // Work items the daily check limit kept waiting: a new day has a new allowance.
+  for (const s of await listStates()) if (s.waiting && !s.hash) await check(s.issueKey);
 }
 
 export async function onJob({ body }) {
@@ -252,7 +257,17 @@ const brief = ({ findings, affected }) => ({
 
 // Every check through Rovo or MCP leaves a receipt: the exact text, the verdict and the promises it was checked against.
 // A coding agent puts its id in the pull request, and a reviewer looks it up.
-export async function checkChangeAction(payload, context) {
+// Promise texts, signer counts and contract values are for Jira users of the site, as in the app itself.
+const jiraUsersOnly = (fn) => async (...args) => {
+  try {
+    await requireJiraUser();
+  } catch {
+    return { error: 'Only Jira users of this site can use Benar.' };
+  }
+  return fn(...args);
+};
+
+export const checkChangeAction = jiraUsersOnly(async (payload, context) => {
   const text = String(payload.change || '').trim().slice(0, 12000);
   if (text.length < 10) return { error: 'Describe the planned change in a sentence or more.' };
   const [claims, customers] = await Promise.all([listClaims(), listCustomers()]);
@@ -265,7 +280,7 @@ export async function checkChangeAction(payload, context) {
   await kvs.set(`receipt:${receipt}`, { receipt, at: new Date().toISOString(), by, change: text, textHash: textHash(text), claimsVersion: await claimsVersion(), ...result });
   await audit({ actor: by || 'Rovo or MCP', action: 'Planned change checked', detail: `Receipt ${receipt}: ${result.verdict}`, evidence: `"${text.slice(0, 300)}"` });
   return { ...result, receipt, receipt_note: `Put "Benar check ${receipt}" in the pull request. Anyone can look it up with get-check-receipt.` };
-}
+});
 
 export async function receiptAction(payload) {
   try {
@@ -299,7 +314,7 @@ export async function workItemAction(payload) {
   return { workItem: key, checkedAt: view.checkedAt, status: statusLabel(view)[0], decisions_needed: view.findings.filter((f) => f.open).length, ...brief(view), waiting_for_customer_notice: view.shipping.waiting || undefined, earliest_ship_date: view.shipping.shipAfter?.slice(0, 10), rollout_in_steps: view.rollout || undefined };
 }
 
-export async function findPromisesAction(payload) {
+export const findPromisesAction = jiraUsersOnly(async (payload) => {
   const q = String(payload.query || '').toLowerCase();
   const { claims } = await register.registerView();
   const hits = claims.filter((c) => !q || [c.text, c.topic, c.source].join(' ').toLowerCase().includes(q));
@@ -307,7 +322,7 @@ export async function findPromisesAction(payload) {
     promises: hits.slice(0, 30).map((c) => ({ id: c.id, promise: c.text, source: `${c.source} ${c.section}`.trim(), topic: c.topic, standing: c.standing, customers: c.signed })),
     total: hits.length,
   };
-}
+});
 
 // For an agent: finished work that already names a region, vendor or TLS version a promise does not allow. Rules only.
 export async function doneWorkAction(payload) {
@@ -339,14 +354,14 @@ export async function doneWorkAction(payload) {
 }
 
 // The promises as they are now, for a coding agent: an AGENTS.md written once goes stale when a promise changes.
-export const agentInstructionsAction = async () => ({ instructions: agentsFile(await listClaims()) });
+export const agentInstructionsAction = jiraUsersOnly(async () => ({ instructions: agentsFile(await listClaims()) }));
 
-export const openDecisionsAction = async () => ({ open_decisions: await register.openDecisions() });
+export const openDecisionsAction = jiraUsersOnly(async () => ({ open_decisions: await register.openDecisions() }));
 
-export async function questionnaireAction(payload) {
+export const questionnaireAction = jiraUsersOnly(async (payload) => {
   try {
     return { answers: await register.answerQuestionnaire(payload.questions) };
   } catch (e) {
     return { error: e.message };
   }
-}
+});

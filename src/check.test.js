@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gateDecision, doneRecently, gateVerdict as verdictOf, gateOutcome, dueForReview, ownerMustDecide, REVIEW_DAYS, parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig, appAuthor, regoPolicy, commentBody, tlsNumber, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, vendorPattern, contractDiff, customerStatement, renewalsDue, compareWithRecord, upgradeEffect, overview, stated } from './check.js';
+import { gateDecision, doneRecently, gateVerdict as verdictOf, gateOutcome, dueForReview, ownerMustDecide, REVIEW_DAYS, parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig, appAuthor, regoPolicy, commentBody, tlsNumber, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, vendorPattern, contractDiff, customerStatement, renewalsDue, compareWithRecord, upgradeEffect, overview, stated, norm } from './check.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
 import { CONTEXT_CASES } from './bench-context.js';
@@ -397,7 +397,7 @@ test('the policy export carries only promises with limits, and its patterns are 
   const rego = regoPolicy(claims, '2027-01-01T00:00:00Z');
   const promises = JSON.parse(rego.slice(rego.indexOf('promises := ') + 12, rego.indexOf('\n\nplaces')));
   assert.deepEqual(promises.map((p) => p.source), ['DPA §4', 'Sec']);
-  assert.deepEqual(promises[1], { source: 'Sec', text: 'TLS 1.2+.', regions: [], vendors: ['aws'], min_tls: 1.2 });
+  assert.deepEqual(promises[1], { source: 'Sec', text: 'TLS 1.2+.', regions: [], vendors: ['aws'], min_tls: 1.2, warn: false });
   const pattern = JSON.parse(rego.match(/region_pattern := (.*)/)[1]).replace('(?i)', '');
   assert.deepEqual('provider "aws" { region = "us-east-1" }'.match(new RegExp(pattern, 'gi')), ['us-east-1']);
   assert.match(rego, /^package benar$/m);
@@ -405,7 +405,12 @@ test('the policy export carries only promises with limits, and its patterns are 
   assert.match(rego, /"prefix": "datadog_"/);
   assert.match(regoPolicy([{ ...claims[0], owner: 'acc-1' }], '2027-01-01T00:00:00Z', { 'acc-1': 'Dana Kim' }), /"source": "DPA §4 \(owner: Dana Kim\)"/);
   assert.match(regoPolicy(claims, '2027-01-01T00:00:00Z', {}, { [claims[0].id]: 10 }), /Signed by 10 customers\."/);
-  assert.equal((rego.match(/^deny contains msg if/gm) || []).length, 5);
+  assert.equal((rego.match(/^breaks contains \{"warn": p\.warn, "msg": msg\} if/gm) || []).length, 5);
+  assert.match(rego, /^deny contains b\.msg if \{\n\tsome b in breaks\n\tnot b\.warn\n\}/m);
+  assert.match(rego, /^warn contains b\.msg if \{\n\tsome b in breaks\n\tb\.warn\n\}/m);
+  // A promise enforced as a warning in Jira only warns on a pull request.
+  const warnOnly = regoPolicy([{ ...claims[0], enforce: 'warn' }], '2027-01-01T00:00:00Z');
+  assert.match(warnOnly, /"warn": true/);
   const places = JSON.parse(rego.slice(rego.indexOf('places := ') + 10, rego.indexOf('\n\n', rego.indexOf('places := '))));
   const frankfurt = places.find((p) => p.ids.includes('eu-central-1'));
   assert.ok(new RegExp(frankfurt.pattern.replace('(?i)', ''), 'i').test('bucket in Frankfurt'));
@@ -524,6 +529,10 @@ test('renewalsDue: within 30 days, to the owners of promises the customer signed
   const due = renewalsDue(customers, cs, new Date('2026-12-21T09:00:00Z'));
   assert.deepEqual([...due.keys()], ['u1']);
   assert.deepEqual(due.get('u1'), ['Halden renews on 2027-01-15, in 25 days, and signed DPA §1: renewal is when that wording can change']);
+  // Counted from the start of today: late in the day, a renewal today is still due and tomorrow is 1 day away.
+  const late = (on) => renewalsDue([{ name: 'X', renewsOn: on, documents: ['DPA'] }], cs, new Date('2026-12-21T13:00:00Z')).get('u1')?.[0];
+  assert.match(late('2026-12-21'), /in 0 days/);
+  assert.match(late('2026-12-22'), /in 1 day,/);
 });
 
 test('customersFromCsv: a file without value, notice or terms columns leaves them out, so import keeps them', () => {
@@ -610,4 +619,14 @@ test('set 5: the rules on changes that say they are not using something', () => 
   // "Drop the snippet on" puts it there, and a denial earlier on does not undo a later use.
   assert.deepEqual(stated('Drop the Hotjar snippet on the setup wizard.', /hotjar/gi), ['Hotjar']);
   assert.deepEqual(stated('We will not use Datadog for logs. Send traces to Datadog.', /datadog/gi), ['Datadog']);
+});
+
+test('adfToText reads what people see outside text nodes, and norm ignores invisible characters', () => {
+  const doc = { type: 'doc', content: [{ type: 'expand', attrs: { title: 'Replicate the customer DB to us-east-1' }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Details' }] }] },
+    { type: 'paragraph', content: [{ type: 'text', text: 'one' }, { type: 'hardBreak' }, { type: 'text', text: 'two' }] }] };
+  const t = adfToText(doc);
+  assert.match(t, /Replicate the customer DB to us-east-1/);
+  assert.match(t, /one\ntwo/);
+  assert.deepEqual(regionsIn(t), ['us-east-1']);
+  assert.ok(norm('us-east\u200b-1').includes('us-east-1'));
 });

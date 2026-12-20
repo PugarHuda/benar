@@ -75,7 +75,8 @@ function carryOver(findings, prev, hash, claims, text) {
     const seen = (q) => norm(text).includes(norm(q)) || [old?.changeQuote, ...(old?.also || [])].some((t) => norm(t) === norm(q));
     const sameEvidence = f.ruleOnly || !f.quotesVerified || [f.changeQuote, ...(f.also || [])].every(seen);
     const keep = (x) => x && x.hash === hash && x.claimText === wording.get(f.claimId) && sameEvidence;
-    return { ...f, since: old?.since || new Date().toISOString(), ...(keep(d) ? { decision: d } : {}), ...(keep(old?.request) ? { request: old.request } : {}) };
+    // A dropped decision starts the clock again: the time it was settled is not time spent waiting.
+    return { ...f, since: (keep(d) || !d ? old?.since : null) || new Date().toISOString(), ...(keep(d) ? { decision: d } : {}), ...(keep(old?.request) ? { request: old.request } : {}) };
   });
 }
 
@@ -154,7 +155,10 @@ export async function checkIssue(issueKey, { force = false, actor } = {}) {
       if (e.quota) await wait(`${e.message} Benar checks this work item again by itself.`);
       throw e;
     });
-    state.findings = same ? strongest(findings, raisedInComments(prev.findings, issue.text, claims), issue.text) : findings;
+    // Checking the same text against the same promises again can only add: clicking "Check again" until the model
+    // misses a conflict must not clear it. A finding that is wrong is settled with "Not affected", which is recorded.
+    const before = checked && prev.claimsVersion === version ? prev.findings.map(({ decision: _d, since: _s, ...f }) => f) : raisedInComments(prev?.findings || [], issue.text, claims);
+    state.findings = same ? strongest(findings, before, issue.text) : findings;
     state.usage = usage;
     if (known?.stored && !comments) state.stored = true;
   }
