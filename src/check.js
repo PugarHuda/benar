@@ -566,6 +566,11 @@ export function gateDecision(state, currentHash, claims, mode, now = new Date())
   return gateOutcome(strict, mode);
 }
 
+// A work item made minutes ago with no record yet was made faster than its creation event reached Benar (a script or an
+// automation that creates and closes in one go). It waits like an unchecked edit; older ones predate the install.
+export const NEW_ITEM_MINUTES = 15;
+export const madeJustNow = (created, now = Date.now()) => Boolean(created) && now - Date.parse(created) < NEW_ITEM_MINUTES * 60000;
+
 // Work finished this recently still counts when a new promise is tried: it may be untrue before anyone signs it.
 export const RECENT_DONE_DAYS = 30;
 export const doneRecently = (issue, now = Date.now()) => Boolean(issue?.done && issue.doneAt) && now - new Date(issue.doneAt).getTime() <= RECENT_DONE_DAYS * 86400000;
@@ -576,7 +581,8 @@ export const dueForReview = (f, signedNow, now = Date.now()) => f.decision?.type
   && (now - new Date(f.decision.at).getTime() > REVIEW_DAYS * 86400000 || signedNow > (f.decision.signed ?? Infinity));
 
 // Waving a finding through or changing the promise is the owner's call, not the author's (a Jira admin may also make it).
-export const ownerMustDecide = (claim, accountId, type) => Boolean(claim.owner) && claim.owner !== accountId && ['revise', 'not_affected'].includes(type);
+// A notice with no notice period lets the work ship at once, so it waves the finding through like "not affected".
+export const ownerMustDecide = (claim, accountId, type, noticeDays) => Boolean(claim.owner) && claim.owner !== accountId && (['revise', 'not_affected'].includes(type) || (type === 'notify' && !noticeDays));
 
 // Findings that held the work before an edit and are gone after it. Fine when the plan changed, but someone should see it.
 export const clearedByEdit = (before, after) => (before || []).filter((f) => isHeld(f) && !after.some((g) => g.claimId === f.claimId && isHeld(g)));
@@ -619,8 +625,11 @@ export function flagdConfig(r, issueKey) {
   const rules = [r.now.names.length ? inList(r.now.names) : null, ...r.steps.map((s) => ({ and: [{ '>=': [{ var: '$flagd.timestamp' }, Date.parse(`${s.day}T00:00:00Z`) / 1000] }, inList(s.names)] }))].filter(Boolean);
   return { flags: { [`benar-${issueKey.toLowerCase()}`]: { state: 'ENABLED', variants: { on: true, off: false }, defaultVariant: 'off', targeting: rules.length ? { if: [{ or: rules }, 'on', 'off'] } : {} } } };
 }
-const countOnly = (g) => ({ count: g.count, arr: g.arr });
-export const rolloutWithoutNames = (r) => r && { now: countOnly(r.now), objected: countOnly(r.objected), steps: r.steps.map(({ names: _n, ids: _i, ...s }) => s) };
+// The contract value of one or two customers is as good as their names, so people who may not see names do not see it.
+export const FEW_CUSTOMERS = 3;
+export const vague = (g) => (g && g.count && g.count < FEW_CUSTOMERS ? { ...g, arr: null } : g);
+const countOnly = (g) => vague({ count: g.count, arr: g.arr });
+export const rolloutWithoutNames = (r) => r && { now: countOnly(r.now), objected: countOnly(r.objected), steps: r.steps.map(({ names: _n, ids: _i, ...s }) => vague(s)) };
 
 // ---------- standing: is each promise still safe from the work in flight? ----------
 export function claimStanding(claimId, states) {
@@ -649,12 +658,12 @@ export function promiseRecord(claimId, states) {
 }
 
 // What keeping a promise has cost so far, next to what it is worth: a renewal is the time to change wording that keeps costing.
-const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 export function promiseCost(cost, record, signers) {
   const recent = cost?.recent && cost.recent < cost.items ? ` (${cost.recent} in the last 30 days)` : '';
   const parts = [cost?.days ? `held ${plural(cost.items, 'work item')}${recent} for ${plural(cost.days, 'day')}` : '', record?.waived ? `was marked not affected ${plural(record.waived, 'time')}` : ''].filter(Boolean);
   if (!parts.length) return null;
-  const worth = signers?.count ? ` ${plural(signers.count, 'customer')} signed it ($${signers.arr.toLocaleString('en-US')} a year): renewal is the time to change wording that keeps costing.` : '';
+  const worth = signers?.count ? ` ${plural(signers.count, 'customer')} signed it${signers.arr != null ? ` ($${signers.arr.toLocaleString('en-US')} a year)` : ''}: renewal is the time to change wording that keeps costing.` : '';
   return `Cost so far: it ${parts.join(' and ')}.${worth}`;
 }
 

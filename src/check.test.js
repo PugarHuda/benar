@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gateDecision, doneRecently, gateVerdict as verdictOf, gateOutcome, dueForReview, ownerMustDecide, REVIEW_DAYS, parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig, appAuthor, regoPolicy, commentBody, tlsNumber, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, vendorPattern, contractDiff, customerStatement, renewalsDue, compareWithRecord, upgradeEffect, overview, stated, norm } from './check.js';
+import { gateDecision, doneRecently, gateVerdict as verdictOf, gateOutcome, dueForReview, ownerMustDecide, REVIEW_DAYS, parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig, appAuthor, regoPolicy, commentBody, tlsNumber, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, vendorPattern, contractDiff, customerStatement, renewalsDue, compareWithRecord, upgradeEffect, overview, stated, norm, vague, madeJustNow, plural } from './check.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
 import { CONTEXT_CASES } from './bench-context.js';
@@ -244,7 +244,11 @@ test('rollout: unbound customers now, each bound customer when its own notice en
   // B objected: it leaves the steps and waits for an agreement.
   const o = rollout([{ ...f, decision: { ...f.decision, objections: ['K2'] } }], claims, customers);
   assert.deepEqual(o.steps.map((s) => s.ids), [['K1']]);
-  assert.deepEqual(rolloutWithoutNames(o).objected, { count: 1, arr: 200 });
+  // One customer's contract value is as good as their name: hidden from people who may not see names.
+  assert.deepEqual(rolloutWithoutNames(o).objected, { count: 1, arr: null });
+  assert.deepEqual(vague({ count: 3, arr: 900 }), { count: 3, arr: 900 });
+  assert.deepEqual(vague({ count: 2, arr: 900 }), { count: 2, arr: null });
+  assert.equal(vague({ count: 0, arr: 0 }).arr, 0);
   assert.deepEqual(r.steps.map((s) => [s.day, s.count, s.arr]), [['2027-01-31', 1, 100], ['2027-04-01', 1, 200]]);
   assert.equal(rolloutWithoutNames(r).steps[0].names, undefined);
   assert.equal(rollout([{ claimId: 'C1', verdict: 'breaks' }], claims, customers), null);
@@ -351,6 +355,10 @@ test('only the promise owner (or an admin) waves a finding through or revises th
   assert.equal(ownerMustDecide(claim, 'author-2', 'redesign'), false);
   assert.equal(ownerMustDecide(claim, 'owner-1', 'not_affected'), false);
   assert.equal(ownerMustDecide({}, 'author-2', 'not_affected'), false);
+  // A notice with no notice period ships at once: the owner's call, like "not affected".
+  assert.equal(ownerMustDecide(claim, 'author-2', 'notify', 0), true);
+  assert.equal(ownerMustDecide(claim, 'author-2', 'notify', 30), false);
+  assert.equal(ownerMustDecide(claim, 'owner-1', 'notify', 0), false);
 });
 
 test('the gate names the promise it holds work for', () => {
@@ -629,4 +637,16 @@ test('adfToText reads what people see outside text nodes, and norm ignores invis
   assert.match(t, /one\ntwo/);
   assert.deepEqual(regionsIn(t), ['us-east-1']);
   assert.ok(norm('us-east\u200b-1').includes('us-east-1'));
+});
+
+test('a work item made a moment ago with no record waits; plural; a hidden contract value is left out of the cost line', () => {
+  const now = Date.parse('2026-12-20T10:00:00Z');
+  assert.equal(madeJustNow('2026-12-20T09:50:00Z', now), true);
+  assert.equal(madeJustNow('2026-12-20T09:40:00Z', now), false);
+  assert.equal(madeJustNow(undefined, now), false);
+  assert.equal(plural(1, 'customer'), '1 customer');
+  assert.equal(plural(2, 'customer'), '2 customers');
+  const line = promiseCost({ items: 1, days: 4 }, null, { count: 1, arr: null });
+  assert.match(line, /1 customer signed it: renewal/);
+  assert.match(promiseCost({ items: 1, days: 4 }, null, { count: 4, arr: 1000 }), /4 customers signed it \(\$1,000 a year\)/);
 });

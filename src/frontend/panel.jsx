@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, { Box, Button, ButtonGroup, Inline, Link, Lozenge, SectionMessage, Spinner, Stack, Strong, Text, TextArea, User, xcss } from '@forge/react';
 import { invoke, view as jiraView } from '@forge/bridge';
-import { Objection } from './common.jsx';
+import { Objection, plural } from './common.jsx';
 
-const money = (n) => `$${Math.round(n).toLocaleString('en-US')}`;
+const money = (n) => (n == null ? 'hidden' : `$${Math.round(n).toLocaleString('en-US')}`);
+// The contract value of fewer than 3 customers is left out for people who may not see their names.
+const worth = (n, what = ' annual contract value') => (n == null ? '' : ` · ${money(n)}${what}`);
 const VERDICT = {
   breaks: { label: 'Breaks a promise', appearance: 'removed' },
   at_risk: { label: 'At risk', appearance: 'moved' },
@@ -45,7 +47,7 @@ function Finding({ f, onDecide, onReopen, onAnswer, busy }) {
         {f.verdict === 'unsure' && !f.needsReview ? <Text color="color.text.subtle" size="small">{f.ruleOnly ? 'Found by a rule, not by the model. It does not block the work item.' : 'Benar could not find the quoted words, so it does not block on this one.'}</Text> : null}
         {f.exposure.count ? (
           <Text size="small" color="color.text.subtle">
-            {f.exposure.count} customers signed this · {money(f.exposure.arr)} annual contract value · longest notice {f.exposure.noticeDays} days
+            {plural(f.exposure.count, 'customer')} signed this{worth(f.exposure.arr)} · longest notice {f.exposure.noticeDays} days
           </Text>
         ) : null}
         {f.decision ? (
@@ -112,9 +114,9 @@ function Rollout({ r }) {
     <Box xcss={card}>
       <Stack space="space.050">
         <Text weight="semibold">Roll it out in steps</Text>
-        {r.now.count ? <Text size="small">{`Now: ${r.now.count} customers not bound by this promise · ${money(r.now.arr)}`}</Text> : null}
-        {r.steps.map((s) => <Text key={s.day} size="small">{`${day(s.day)}: ${s.count} more ${s.count === 1 ? 'customer' : 'customers'} · ${money(s.arr)}`}</Text>)}
-        {r.objected?.count ? <Text size="small" color="color.text.danger">{`Objected: ${r.objected.count} ${r.objected.count === 1 ? 'customer' : 'customers'} · ${money(r.objected.arr)}. They do not get the change until someone agrees a way forward with them.`}</Text> : null}
+        {r.now.count ? <Text size="small">{`Now: ${plural(r.now.count, 'customer')} not bound by this promise${worth(r.now.arr, '')}`}</Text> : null}
+        {r.steps.map((s) => <Text key={s.day} size="small">{`${day(s.day)}: ${s.count} more ${s.count === 1 ? 'customer' : 'customers'}${worth(s.arr, '')}`}</Text>)}
+        {r.objected?.count ? <Text size="small" color="color.text.danger">{`Objected: ${r.objected.count} ${r.objected.count === 1 ? 'customer' : 'customers'}${worth(r.objected.arr, '')}. They do not get the change until someone agrees a way forward with them.`}</Text> : null}
         <Text size="small" color="color.text.subtle">Dates count from the day the notice goes out. Use them for a feature flag per customer; the work item is done when the last step is.</Text>
       </Stack>
     </Box>
@@ -207,7 +209,7 @@ function App() {
         <SectionMessage appearance="information"><Text>{view.note}</Text></SectionMessage>
       ) : open.length ? (
         <SectionMessage appearance="error" title={`If this ships as written, ${open.length} ${open.length === 1 ? 'promise' : 'promises'} to customers ${open.length === 1 ? 'becomes' : 'become'} untrue`}>
-          <Text>{view.total.count} customers · {money(view.total.arr)} annual contract value · longest notice period {view.total.noticeDays} days. Decide what happens to each promise before this work item can be done.</Text>
+          <Text>{plural(view.total.count, 'customer')}{worth(view.total.arr)} · longest notice period {view.total.noticeDays} days. Decide what happens to each promise before this work item can be done.</Text>
         </SectionMessage>
       ) : due.length ? (
         <SectionMessage appearance="warning" title={due.some((f) => f.decision.type === 'redesign') ? 'Waiting for the design change' : 'Waiting for the promise to be revised'}>

@@ -13,7 +13,9 @@ export const saveFile = (fileName, blob) => {
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   return undefined;
 };
-export const money = (n) => `$${Math.round(n).toLocaleString('en-US')}`;
+export const plural = (n, one) => `${n} ${n === 1 ? one : `${one}s`}`;
+// null: the value of fewer than 3 customers, hidden from people who may not see their names.
+export const money = (n) => (n == null ? 'Hidden (under 3 customers)' : `$${Math.round(n).toLocaleString('en-US')}`);
 export const panel = xcss({ borderColor: 'color.border', borderWidth: 'border.width', borderStyle: 'solid', borderRadius: 'border.radius', padding: 'space.200' });
 export const cell = (key, content) => ({ key, content });
 export const head = (...names) => ({ cells: names.map((n, i) => cell(`h${i}`, n)) });

@@ -1,7 +1,7 @@
 // The Benar page: register of promises and customers, imports, exports, questionnaires and sample data.
 import { getAppContext, route } from '@forge/api';
 import { kvs } from '@forge/kvs';
-import { CLAIMS_SCHEMA, ANSWERS_SCHEMA, CONFLICTS_SCHEMA, verifyConflicts, rollout, rolloutWithoutNames, exposure, isOpen, isHeld, isLive, statusLabel, impact, shipping, standing, claimStanding, customersFromCsv, toCsv, adfToText, norm, sealHash, verifySeals, flagdConfig, regoPolicy, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, RENEWAL_HEAD, contractDiff, customerStatement, renewalsDue, compareWithRecord, upgradeEffect, overview, applyRules } from './check.js';
+import { CLAIMS_SCHEMA, ANSWERS_SCHEMA, CONFLICTS_SCHEMA, verifyConflicts, rollout, rolloutWithoutNames, exposure, isOpen, isHeld, isLive, statusLabel, impact, shipping, standing, claimStanding, customersFromCsv, toCsv, adfToText, norm, sealHash, verifySeals, flagdConfig, regoPolicy, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, RENEWAL_HEAD, contractDiff, customerStatement, renewalsDue, compareWithRecord, upgradeEffect, overview, applyRules, vague } from './check.js';
 import { SAMPLE_CLAIMS, SAMPLE_CUSTOMERS, SAMPLE_ISSUES } from './sample.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
@@ -75,7 +75,9 @@ export async function registerView() {
     listClaims(), listCustomers(), listStates(), isAdmin(), usedToday(), kvs.get('bench:latest'), entriesByPrefix('history:'), kvs.get('conflicts:latest'), entriesByPrefix('ended:'), kvs.get('gate:mode'), failuresToday(), entriesByPrefix('revise:'),
   ]);
   const issues = await fetchIssues(all.map((s) => s.issueKey));
-  const states = all.filter((s) => issues.has(s.issueKey));
+  // Findings about a promise that was just removed are dropped by a cleanup job; until it runs, they are not shown.
+  const known = new Set(claims.map((c) => c.id));
+  const states = all.filter((s) => issues.has(s.issueKey)).map((s) => ({ ...s, findings: s.findings.filter((f) => known.has(f.claimId)) }));
   const held = heldWork(states);
   const items = states
     .filter((s) => s.findings.length)
@@ -89,7 +91,7 @@ export async function registerView() {
       const steps = rollout(s.findings, claims, customers);
       return {
         issueKey: s.issueKey, ...issues.get(s.issueKey), impact: impact(s.findings), shipping: shipping(s.findings), open: open.length, waitedDays, status: statusLabel(s), overdue: waitedDays >= OVERDUE_DAYS,
-        total: hideNames(total), rollout: admin ? steps : rolloutWithoutNames(steps), flag: admin && steps ? JSON.stringify(flagdConfig(steps, s.issueKey), null, 2) : null, promises: findings.filter((f) => f.verdict !== 'unsure' || f.open || isOpen(f)).map((f) => `${f.claim?.source || ''} ${f.claim?.section || ''}`.trim()),
+        total: hideNames(total, admin), rollout: admin ? steps : rolloutWithoutNames(steps), flag: admin && steps ? JSON.stringify(flagdConfig(steps, s.issueKey), null, 2) : null, promises: findings.filter((f) => f.verdict !== 'unsure' || f.open || isOpen(f)).map((f) => `${f.claim?.source || ''} ${f.claim?.section || ''}`.trim()),
         byApp: [...new Set(s.findings.map((f) => f.byApp).filter(Boolean))].join(', '),
       };
     })
@@ -97,12 +99,13 @@ export async function registerView() {
     .sort((a, b) => Number(b.open > 0) - Number(a.open > 0) || SEVERITY[b.impact] - SEVERITY[a.impact] || b.total.arr - a.total.arr);
   const live = states.filter((s) => isLive(s, issues.get(s.issueKey)));
   const perCustomer = admin ? byCustomer(live, claims, customers) : null;
-  const openIds = [...new Set(live.flatMap((s) => s.findings.filter(isHeld).map((f) => f.claimId)))];
+  // The same findings the work item count counts: nobody has decided yet. A planned redesign is not money at stake.
+  const openIds = [...new Set(live.flatMap((s) => s.findings.filter(isOpen).map((f) => f.claimId)))];
   // The last time any work, finished or not, was found to touch each promise.
   const touched = new Map();
   for (const st of states) for (const f of st.findings) if (st.checkedAt > (touched.get(f.claimId) || '')) touched.set(f.claimId, st.checkedAt);
   return {
-    claims: claims.map((c) => ({ ...c, standing: claimStanding(c.id, live), cost: held.get(c.id) || { items: 0, days: 0 }, ...(() => { const e = exposure([c.id], claims, customers); return { signed: e.count, signedArr: e.arr, costLine: promiseCost(held.get(c.id), promiseRecord(c.id, states), e) }; })(), touched: touched.get(c.id) || null, waived: waived(c.id, states), record: promiseRecord(c.id, states), reviseTask: revising.find((r) => r.key === `revise:${c.id}`)?.value || null })),
+    claims: claims.map((c) => ({ ...c, standing: claimStanding(c.id, live), cost: held.get(c.id) || { items: 0, days: 0 }, ...(() => { const e = exposure([c.id], claims, customers); const shown = admin ? e : vague(e); return { signed: e.count, signedArr: shown.arr, costLine: promiseCost(held.get(c.id), promiseRecord(c.id, states), shown) }; })(), touched: touched.get(c.id) || null, waived: waived(c.id, states), record: promiseRecord(c.id, states), reviseTask: revising.find((r) => r.key === `revise:${c.id}`)?.value || null })),
     customers: admin ? customers.map((c) => ({ ...c, ...perCustomer.get(c.id) })) : [],
     ended: ended.map((e) => ({ id: e.value.id, text: e.value.text, source: `${e.value.source} ${e.value.section || ''}`.trim(), until: e.value.until })).sort((a, b) => b.until.localeCompare(a.until)),
     isAdmin: admin,
@@ -110,8 +113,8 @@ export async function registerView() {
     policy: claims.some((c) => c.regions?.length || c.vendors?.length || c.minTls) ? regoPolicy(claims, undefined, await ownerNames(claims), Object.fromEntries(claims.map((c) => [c.id, exposure([c.id], claims, customers).count]))) : null,
     agents: claims.length ? agentsFile(claims) : null,
     items,
-    atRisk: hideNames(exposure(openIds, claims, customers)),
-    summary: overview({ claims: claims.length, open: items.filter((s) => s.open).length, atRisk: exposure(openIds, claims, customers), customers: admin ? customers.map((c) => ({ ...c, ...perCustomer.get(c.id) })) : [], today: today() }),
+    atRisk: hideNames(exposure(openIds, claims, customers), admin),
+    summary: overview({ claims: claims.length, open: items.filter((s) => s.open).length, atRisk: hideNames(exposure(openIds, claims, customers), admin), customers: admin ? customers.map((c) => ({ ...c, ...perCustomer.get(c.id) })) : [], today: today() }),
     standing: standing(claims, live),
     history: history.map((h) => h.value).sort((a, b) => a.day.localeCompare(b.day)),
     bench: bench || null,

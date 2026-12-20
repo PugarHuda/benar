@@ -2,7 +2,7 @@
 import { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { chat } from '@forge/llm';
-import { MODEL, statedAsDone, buildMessages, parseReply, FINDINGS_SCHEMA, EDITS_SCHEMA, verifyFindings, exposure, isOpen, isHeld, isLive, applyRules, applyEdits, strongest, raisedInComments, adfToText, norm, shipping, addDays, impact, keywordBaseline, gateVerdict, gateOutcome, gateDecision, doneRecently, dueForReview, ownerMustDecide, REVIEW_DAYS, clearedByEdit, rollout, rolloutWithoutNames, appAuthor } from './check.js';
+import { MODEL, statedAsDone, buildMessages, parseReply, FINDINGS_SCHEMA, EDITS_SCHEMA, verifyFindings, exposure, isOpen, isHeld, isLive, plural, vague, madeJustNow, applyRules, applyEdits, strongest, raisedInComments, adfToText, norm, shipping, addDays, impact, keywordBaseline, gateVerdict, gateOutcome, gateDecision, doneRecently, dueForReview, ownerMustDecide, REVIEW_DAYS, clearedByEdit, rollout, rolloutWithoutNames, appAuthor } from './check.js';
 import {
   isGenerated, DAILY_CHECK_LIMIT, listClaims, listCustomers, listStates, getState, putState, claimsVersion, bumpClaimsVersion, textHash,
   useCheckBudget, audit, jira, isAdmin, fetchIssues, readIssue, readComments, readContext, appEditor, planTalk, markPending, setIssueProperty, createLinkedTask, para, newId,
@@ -76,7 +76,9 @@ function carryOver(findings, prev, hash, claims, text) {
     const sameEvidence = f.ruleOnly || !f.quotesVerified || [f.changeQuote, ...(f.also || [])].every(seen);
     const keep = (x) => x && x.hash === hash && x.claimText === wording.get(f.claimId) && sameEvidence;
     // A dropped decision starts the clock again: the time it was settled is not time spent waiting.
-    return { ...f, since: (keep(d) || !d ? old?.since : null) || new Date().toISOString(), ...(keep(d) ? { decision: d } : {}), ...(keep(old?.request) ? { request: old.request } : {}) };
+    // A notice task planned before the edit is kept for the next decision, so deciding again does not make a second one.
+    const notice = d?.type === 'notify' && d.taskKey ? { taskKey: d.taskKey, sentAt: d.sentAt, proof: d.proof } : old?.priorNotice;
+    return { ...f, since: (keep(d) || !d ? old?.since : null) || new Date().toISOString(), ...(keep(d) ? { decision: d } : notice ? { priorNotice: notice } : {}), ...(keep(old?.request) ? { request: old.request } : {}) };
   });
 }
 
@@ -201,8 +203,9 @@ async function postComment(issueKey, text, mention = []) {
 async function gateCheck(issueKey, mode) {
   if (await isGenerated(issueKey)) return { result: true };
   const [state, queued, claims] = await Promise.all([getState(issueKey), kvs.get(`queued:${issueKey}`), listClaims()]);
-  // No record at all: the work item predates Benar. Queued but not checked yet: it waits, like any unchecked edit.
-  if (!state) return queued ? gateOutcome(gateVerdict({ hash: null, findings: [] }, null), mode) : { result: true };
+  // No record at all: the work item predates Benar, unless it was made a moment ago. Queued but not checked yet: it waits, like any unchecked edit.
+  const unchecked = () => gateOutcome(gateVerdict({ hash: null, findings: [] }, null), mode);
+  if (!state) return queued || (claims.length && madeJustNow((await readIssue(issueKey)).created)) ? unchecked() : { result: true };
   return gateDecision(state, textHash((await readIssue(issueKey)).text), claims, mode);
 }
 
@@ -247,7 +250,7 @@ async function saveDecisionState(state) {
 }
 
 // The panel and Rovo only need totals; customer names stay on the admin-only Benar page.
-export const hideNames = ({ customers: _hidden, ...rest }) => rest;
+export const hideNames = ({ customers: _hidden, ...rest }, admin = false) => (admin ? rest : vague(rest));
 
 // A task Benar made is never held. On a customer notice task, admins record objections where the replies arrive.
 async function generatedView(issueKey, saved) {
@@ -275,12 +278,12 @@ export async function issueView(issueKey, accountId) {
   return {
     ...state,
     findings: findings.map((f) => ({
-      ...f, open: isOpen(f), exposure: hideNames(f.exposure), elsewhere: !f.ruleOnly && Boolean(f.changeQuote) && !norm(issue.text).includes(norm(f.changeQuote)),
+      ...f, open: isOpen(f), exposure: hideNames(f.exposure, admin), elsewhere: !f.ruleOnly && Boolean(f.changeQuote) && !norm(issue.text).includes(norm(f.changeQuote)),
       canAnswer: Boolean(f.request && accountId) && (admin || !ownerOf(f) || ownerOf(f) === accountId),
       asksOwner: Boolean(accountId) && !admin && Boolean(ownerOf(f)) && ownerOf(f) !== accountId,
     })),
-    total: hideNames(total),
-    affected: hideNames(affected),
+    total: hideNames(total, admin),
+    affected: hideNames(affected, admin),
     impact: impact(state.findings),
     shipping: shipping(state.findings),
     rollout: rolloutWithoutNames(rollout(state.findings, claims, customers)),
@@ -307,24 +310,28 @@ export async function decide(issueKey, claimId, type, note, accountId, askedBy) 
   if (!claim) throw new Error('This promise was removed; re-run the check.');
   // Waving a finding through or changing the promise is the owner's call, not the author's.
   const at = new Date().toISOString();
+  const exp = exposure([claimId], claims, customers);
   // Anyone may ask; the owner (or a Jira admin) decides. Until then the finding stays open and the work waits.
-  if (ownerMustDecide(claim, accountId, type) && !(await isAdmin())) {
+  if (ownerMustDecide(claim, accountId, type, exp.noticeDays) && !(await isAdmin())) {
     f.request = { type, label: DECISIONS[type], note: String(note || '').slice(0, 2000), by: accountId, at, hash: state.hash, claimText: claim.text };
     await saveDecisionState(state);
     await audit({ actor: accountId, action: `Asked the promise owner: ${DECISIONS[type]}`, issueKey, promise: claim.text, source: `${claim.source} ${claim.section}`.trim(), detail: f.request.note, evidence: `"${f.changeQuote}"` });
     await postComment(issueKey, `Benar: "${DECISIONS[type]}" on ${claim.source} ${claim.section || ''} waits for the promise owner. Open the Benar panel to approve or decline it.`.replace(/ +/g, ' '), [claim.owner]);
     return issueView(issueKey);
   }
-  const exp = exposure([claimId], claims, customers);
   const decision = { type, label: DECISIONS[type], note: String(note || '').slice(0, 2000), by: accountId, at, hash: state.hash, claimText: claim.text, ...(askedBy ? { askedBy } : {}), ...(type === 'not_affected' ? { signed: exp.count } : {}) };
-  if (type === 'notify') {
+  if (type === 'notify' && f.priorNotice) {
+    // The text changed after a notice was planned for this promise: keep that task (and the day it went out) instead of a second one.
+    Object.assign(decision, { noticeDays: exp.noticeDays, taskKey: f.priorNotice.taskKey }, f.priorNotice.sentAt ? { sentAt: f.priorNotice.sentAt, proof: f.priorNotice.proof } : {});
+    await postComment(f.priorNotice.taskKey, `Benar: ${issue.key} was edited after this notice was planned. Check that the notice still describes the change: "${f.changeQuote}"`);
+  } else if (type === 'notify') {
     decision.noticeDays = exp.noticeDays;
     const plan = rollout([{ claimId, decision: { type: 'notify' } }], claims, customers);
-    decision.taskKey = await createLinkedTask(issue, `Notify ${exp.count} customers before ${issue.key}: ${claim.source} ${claim.section}`, [
+    decision.taskKey = await createLinkedTask(issue, `Notify ${plural(exp.count, 'customer')} before ${issue.key}: ${claim.source} ${claim.section}`, [
       para(`${issue.key} would change this promise: "${claim.text}" (${claim.source} ${claim.section}).`),
       para(`Send the notice, then move this task to Done. That starts the ${exp.noticeDays}-day notice period. If the notice goes out today, ${issue.key} can ship on ${addDays(at, exp.noticeDays).slice(0, 10)} at the earliest.`),
-      para(`${exp.count} customers signed ${claim.source}. Who they are is on the Benar page (Jira admins only), not in this task.`),
-      para(`Roll out in steps, counted from the day the notice goes out: ${plan.now.count} customers who are not bound by this promise can get the change at once; ${plan.steps.map((s) => `${s.count} after ${Math.round((new Date(s.day) - new Date(at.slice(0, 10))) / 86400000)} days`).join(', ')}.`),
+      para(`${plural(exp.count, 'customer')} signed ${claim.source}. Who they are is on the Benar page (Jira admins only), not in this task.`),
+      para(`Roll out in steps, counted from the day the notice goes out: ${plural(plan.now.count, 'customer')} who are not bound by this promise can get the change at once; ${plan.steps.map((s) => `${s.count} after ${Math.round((new Date(s.day) - new Date(at.slice(0, 10))) / 86400000)} days`).join(', ')}.`),
       para(`Draft notice: "We plan a change that affects ${claim.source} ${claim.section}. ${f.why} We will make this change no earlier than ${exp.noticeDays} days from this notice. Reply to this message with any questions or objections."`),
     ], claim.owner);
     await kvs.set(`notice:${decision.taskKey}`, { issueKey, claimId });
@@ -333,13 +340,14 @@ export async function decide(issueKey, claimId, type, note, accountId, askedBy) 
     decision.taskKey = await createLinkedTask(issue, `Revise ${claim.source} ${claim.section} for ${issue.key}`, [
       para(`Current wording: "${claim.text}"`),
       para(`Why it needs revising: ${f.why}`),
-      para(`${exp.count} customers signed ${claim.source}. Check whether the new wording needs their agreement.`),
+      para(`${plural(exp.count, 'customer')} signed ${claim.source}. Check whether the new wording needs their agreement.`),
       para('Try the new wording on the Benar page first (Promises, Edit, Preview). It shows which open work items become safe and which start to break it.'),
     ], claim.owner);
     await kvs.set(`claim:${claim.id}`, { ...claim, status: 'revising' });
   }
   f.decision = decision;
   delete f.request;
+  delete f.priorNotice;
   await saveDecisionState(state);
   await audit({ actor: accountId, action: `Decided: ${DECISIONS[type]}`, issueKey, promise: claim.text, source: `${claim.source} ${claim.section}`.trim(), detail: [decision.note, decision.taskKey && `Task ${decision.taskKey}`].filter(Boolean).join(' · '), evidence: `"${f.changeQuote}"` });
   return issueView(issueKey);
@@ -597,7 +605,8 @@ export async function runPreview(id) {
   const seen = new Set(rows.map((r) => r.issueKey));
   const shipped = (job.shipped || []).filter((r) => !seen.has(r.issueKey));
   await kvs.set(`preview:${id}`, { ...job, status: 'done', rows, examples, shipped, total: states.length, stopped: stopped || null }, { ttl: { value: 1, unit: 'DAYS' } });
-  if (job.apply) await applyPreview(id, job.actor);
+  if (job.apply) return applyPreview(id, job.actor);
+  return null;
 }
 
 // Rules only, no AI and no check budget: work finished in the last 90 days that names a region, vendor or TLS
@@ -634,6 +643,7 @@ export async function applyPreview(id, actor) {
   await bumpClaimsVersion();
   const version = await claimsVersion();
   const claims = await listClaims();
+  const applied = new Set();
   for (const row of job.rows) {
     if (row.done) continue; // finished work is shown, never held again by a new wording
     const state = await getState(row.issueKey);
@@ -643,12 +653,15 @@ export async function applyPreview(id, actor) {
     await putState(next);
     await setIssueProperty(next);
     await watchOwners(row.issueKey, next.findings, state, claims);
+    applied.add(row.issueKey);
   }
   if (!old || old.text !== job.claim.text) {
     const signed = old ? exposure([old.id], claims, await listCustomers()).count : 0;
-    await audit({ actor, action: old ? 'Promise reworded' : 'Promise added', promise: job.claim.text, source: `${job.claim.source} ${job.claim.section}`.trim(), detail: old ? `Was: "${old.text}"${signed ? `; ${signed} customers signed the old wording` : ''}` : '' });
+    await audit({ actor, action: old ? 'Promise reworded' : 'Promise added', promise: job.claim.text, source: `${job.claim.source} ${job.claim.section}`.trim(), detail: old ? `Was: "${old.text}"${signed ? `; ${plural(signed, 'customer')} signed the old wording` : ''}` : '' });
   }
-  return { applied: job.rows.length };
+  // Open work the preview did not reach (past its limit, or stopped by the daily limit) is checked against the new wording too.
+  const recheck = (await openStates(Infinity, job.claim.id)).filter((s) => !s.finished && !applied.has(s.issueKey)).map((s) => s.issueKey);
+  return { applied: applied.size, recheck };
 }
 
 // Findings about promises that no longer exist must not hold work.

@@ -69,7 +69,9 @@ admin('previewClaim', async (p, actor) => {
   return { id };
 });
 admin('previewResult', (p) => kvs.get(`preview:${p.id}`));
-admin('applyPreview', (p, actor) => checks.applyPreview(p.id, actor));
+// Open work the preview did not reach gets a check against the new wording.
+const recheckAfter = async (r) => { for (const k of r?.recheck || []) await check(k); return r; };
+admin('applyPreview', async (p, actor) => recheckAfter(await checks.applyPreview(p.id, actor)));
 admin('saveDetails', async (p, actor) => register.saveDetails(await register.cleanClaim(p.claim), actor));
 // A new promise applies to work already under way, so all open work is judged against it.
 admin('addClaim', async (p, actor) => {
@@ -212,7 +214,7 @@ export async function daily() {
 }
 
 export async function onJob({ body }) {
-  if (body.type === 'preview') return checks.runPreview(body.id);
+  if (body.type === 'preview') return recheckAfter(await checks.runPreview(body.id));
   if (body.type === 'notice') return checks.noticeTaskMoved(body.taskKey, body.actor);
   if (body.type === 'cleanup') return checks.dropRemovedPromises();
   if (body.type === 'questionnaire') return register.answerWorkItem(body.issueKey);

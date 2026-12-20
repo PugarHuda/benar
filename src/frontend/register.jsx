@@ -64,23 +64,32 @@ const tab = xcss({ paddingTop: 'space.200', width: '100%' });
 
 // One path through Benar for a first visit; the steps Benar can see tick themselves.
 function StartHere({ data }) {
-  const [hidden, setHidden] = useState(false);
-  if (hidden) return null;
+  const [shown, setShown] = useState(null); // null: Benar decides, below
   const held = data.items.find((s) => s.open);
   const steps = [
-    ['Load promises: the sample below, a contract PDF or a Confluence page (Promises tab).', data.claims.length > 0],
+    ['Load promises: the sample data, a contract PDF or a Confluence page (Promises tab).', data.claims.length > 0],
     [held ? <Text>Open a work item that breaks one, <Link href={`/browse/${held.issueKey}`}>{held.issueKey}</Link>, and see the promise, the customers and the contract value behind it.</Text> : 'Open a work item that breaks one and see the promise, the customers and the contract value behind it.', Boolean(held)],
     ['Decide: change the design, notify customers, revise the promise, or not affected. Every decision lands in the audit trail.', data.items.some((s) => !s.open && s.promises?.length)],
     ['Write a work item of your own in that space. Benar checks it within seconds.', null],
     ['Answer a security questionnaire from the promises on record (Questionnaire tab).', null],
     ['Put the Benar promise gate on a workflow, and try to move a held work item to Done. To watch before it holds anything, switch it to warn only on the Audit trail tab.', null],
   ];
+  // Once the first three steps are done, the red box above says the same thing: fold the list away.
+  const done = steps.filter(([, d]) => d).length;
+  if (!(shown ?? done < 3)) {
+    return (
+      <Inline space="space.100" alignBlock="center">
+        <Text color="color.text.subtle">{`Start here: ${done} of ${steps.length} steps done.`}</Text>
+        <Button appearance="subtle" spacing="compact" onClick={() => setShown(true)}>Show the steps</Button>
+      </Inline>
+    );
+  }
   return (
     <Box xcss={xcss({ backgroundColor: 'color.background.neutral.subtle', borderColor: 'color.border', borderWidth: 'border.width', borderStyle: 'solid', borderRadius: 'border.radius', padding: 'space.200' })}>
       <Stack space="space.100">
         <Inline spread="space-between" alignBlock="center">
           <Heading size="small">Start here</Heading>
-          <Button appearance="subtle" spacing="compact" onClick={() => setHidden(true)}>Hide</Button>
+          <Button appearance="subtle" spacing="compact" onClick={() => setShown(false)}>Hide</Button>
         </Inline>
         {steps.map(([what, done], n) => (
           <Inline key={n} space="space.100" alignBlock="center">
@@ -131,8 +140,9 @@ function App() {
         <Stat label="Contract value at risk" value={money(data.atRisk.arr)} tone={data.atRisk.arr ? 'color.text.danger' : undefined} />
       </Inline>
       <Headline data={data} />
-      {data.isAdmin ? <StartHere data={data} /> : null}
+      {/* An empty site has one thing to do first: load promises. */}
       {data.isAdmin && !data.claims.length ? <Sample hasData={false} reload={reload} refresh={refresh} projects={projects} /> : null}
+      {data.isAdmin ? <StartHere data={data} /> : null}
       <Tabs id="benar-tabs">
         <TabList>
           <Tab>Work items</Tab>

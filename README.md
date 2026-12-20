@@ -92,6 +92,8 @@ In Bitbucket Pipelines (not run yet: we had no Bitbucket repository to try it in
 
 Terraform resource types count as vendors too: a `datadog_monitor` or `pagerduty_service` in a `.tf` file fails a promise that does not approve Datadog or PagerDuty.
 
+Where the policy is stricter than Jira: it reads configuration, not sentences, so it has no idea of negation. A comment such as `# never us-east-1` or a tag value that names a region still fails, where the same words in a work item ("do not move it to us-east-1") hold nothing. Vendor names are matched with their capitals, in the policy as in Jira, so the word "segment" in a key is not the vendor Segment. Promises set to warn only report under `warn` and do not fail the run.
+
 ## Accuracy
 
 116 planned changes with known answers, in four sets. Half affect a promise. Half are harmless, and half of those are in the same area as a promise. The labels were committed before the model first ran on them.
@@ -152,7 +154,7 @@ forge deploy -e development
 forge install --site <site>.atlassian.net -p Jira -e development
 ```
 
-The code running in production for judging is tagged `v3.53-codegeist` (production version 3.53.0).
+The code running in production for judging is tagged `v3.54-codegeist` (production version 3.54.0).
 
 On this machine, run the Forge CLI through `./fg` (Git Bash) or `fg.cmd` (PowerShell). They run it on a bundled Node 24.
 
