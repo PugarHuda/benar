@@ -398,8 +398,10 @@ test('the policy export carries only promises with limits, and its patterns are 
   const pattern = JSON.parse(rego.match(/region_pattern := (.*)/)[1]).replace('(?i)', '');
   assert.deepEqual('provider "aws" { region = "us-east-1" }'.match(new RegExp(pattern, 'gi')), ['us-east-1']);
   assert.match(rego, /^package benar$/m);
+  assert.match(rego, /startswith\(lower\(key\), v\.prefix\)/);
+  assert.match(rego, /"prefix": "datadog_"/);
   assert.match(regoPolicy([{ ...claims[0], owner: 'acc-1' }], '2027-01-01T00:00:00Z', { 'acc-1': 'Dana Kim' }), /"source": "DPA §4 \(owner: Dana Kim\)"/);
-  assert.equal((rego.match(/^deny contains msg if/gm) || []).length, 4);
+  assert.equal((rego.match(/^deny contains msg if/gm) || []).length, 5);
   const places = JSON.parse(rego.slice(rego.indexOf('places := ') + 10, rego.indexOf('\n\n', rego.indexOf('places := '))));
   const frankfurt = places.find((p) => p.ids.includes('eu-central-1'));
   assert.ok(new RegExp(frankfurt.pattern.replace('(?i)', ''), 'i').test('bucket in Frankfurt'));
@@ -464,7 +466,9 @@ test('promiseCost: work held and waivers next to the contracts behind the promis
 
 test('renewalSummary: what is at stake and what they are being told, in sentences', () => {
   const rows = [['DPA §1', 'EU only', 30, 'at risk', 'K-1 K-2', '', ''], ['DPA', 'MFA', 30, 'holds', '', 'K-3', ''], ['SLA', '99.9%', 30, 'holds', '', '', '']];
-  assert.equal(renewalSummary({ name: 'Halden', noticeDays: 30 }, rows), 'Halden signed 3 promises on record. At stake now: DPA §1 (K-1 K-2). Being told about: DPA (K-3). Their notice period is 30 days.');
+  assert.equal(renewalSummary({ name: 'Halden', noticeDays: 30 }, rows), 'Halden signed 3 promises on record; 1 of them is at stake from 2 open work items. Most at stake: DPA §1 (K-1 K-2). Being told about: DPA (K-3). Their notice period is 30 days.');
+  const many = [['A', '', 0, 'at_risk', 'K-1', '', ''], ['B', '', 0, 'threatened', 'K-1 K-2 K-3 K-4 K-5', '', ''], ['C', '', 0, 'threatened', 'K-6', '', ''], ['D', '', 0, 'at_risk', 'K-7', '', '']];
+  assert.equal(renewalSummary({ name: 'Q' }, many), 'Q signed 4 promises on record; 4 of them are at stake from 7 open work items. Most at stake: B (K-1 K-2 K-3 +2 more); C (K-6); A (K-1); 1 more in the file.');
   assert.equal(renewalSummary({ name: 'Q' }, [rows[2]]), 'Q signed 1 promise on record. No open work would break any of them.');
 });
 

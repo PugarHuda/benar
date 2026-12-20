@@ -11,7 +11,7 @@ import { QUESTION_CASES } from './bench-questions.js';
 import { askModel, withExposure, hideNames, runBenchmark, benchSafeVersions, OVERDUE_DAYS } from './checks.js';
 import {
   DAILY_CHECK_LIMIT, entriesByPrefix, listClaims, listCustomers, listStates, listAudit, bumpClaimsVersion, usedToday, failuresToday, useCheckBudget,
-  today, newId, audit, jira, confluence, isAdmin, fetchIssues, createIssue, para,
+  today, newId, audit, jira, confluence, isAdmin, fetchIssues, createIssue, para, createLinkedTask,
 } from './store.js';
 
 const REGION_ID = /^[a-z]+(?:-[a-z]+)*-?\d?$/;
@@ -137,11 +137,17 @@ function byCustomer(live, claims, customers) {
 }
 
 // What keeping each promise costs right now: how many work items it affects, and how many days they were held in total.
-// Display names only, never email addresses. ponytail: one lookup per owner per page load; cache if owners grow.
+// Display names only, never email addresses. Kept a day, so the page does not look each owner up on every load.
 async function ownerNames(claims) {
   const ids = [...new Set(claims.filter((c) => c.owner && (c.regions?.length || c.vendors?.length || c.minTls)).map((c) => c.owner))].slice(0, 20);
-  const users = await Promise.all(ids.map((id) => jira(route`/rest/api/3/user?accountId=${id}`).catch(() => null)));
-  return Object.fromEntries(ids.map((id, i) => [id, users[i]?.displayName]).filter(([, n]) => n));
+  const names = await Promise.all(ids.map(async (id) => {
+    const kept = await kvs.get(`owner-name:${id}`);
+    if (kept) return kept;
+    const name = (await jira(route`/rest/api/3/user?accountId=${id}`).catch(() => null))?.displayName;
+    if (name) await kvs.set(`owner-name:${id}`, name, { ttl: { value: 1, unit: 'DAYS' } });
+    return name;
+  }));
+  return Object.fromEntries(ids.map((id, i) => [id, names[i]]).filter(([, n]) => n));
 }
 
 function heldWork(states) {
@@ -378,6 +384,25 @@ export async function reviseTask(claimId, actor) {
   await kvs.set(`generated:${taskKey}`, true);
   await kvs.set(`revise:${claimId}`, taskKey);
   await audit({ actor, action: 'Revision handed over', detail: `${name}: waived on ${w.waived} of the last ${w.of}; task ${taskKey}` });
+  return taskKey;
+}
+
+// From a promise preview: a task to find out whether finished work already broke the promise. Rules found it, not a person.
+export async function shippedTask(previewId, issueKey, actor) {
+  const job = await kvs.get(`preview:${previewId}`);
+  const row = job?.shipped?.find((r) => r.issueKey === issueKey);
+  if (!row) throw new Error('Run the preview again: that work item is not in it.');
+  const kept = await kvs.get(`shipped:${job.claim.id}:${issueKey}`);
+  if (kept) return kept;
+  const name = `${job.claim.source} ${job.claim.section || ''}`.trim();
+  const s = job.shippedSigners;
+  const taskKey = await createLinkedTask({ projectKey: issueKey.split('-')[0], key: issueKey }, `Check whether ${issueKey} already broke the promise ${name}`, [
+    para(`${name}: "${job.claim.text}"`),
+    para(`${issueKey} is finished. ${row.why} Benar found this by the promise's limits alone, without the AI check: find out whether customer data actually went there.`),
+    para(s?.count ? `${s.count} ${s.count === 1 ? 'customer' : 'customers'} signed it ($${s.arr.toLocaleString('en-US')} a year). If it did, tell them what happened and what changes; their notice terms are on the Benar page, Customers tab.` : 'If it did, say so here and fix it.'),
+  ], job.claim.owner);
+  await kvs.set(`shipped:${job.claim.id}:${issueKey}`, taskKey);
+  await audit({ actor, action: 'Finished work handed over', issueKey, promise: job.claim.text, source: name, detail: `${row.why} Task ${taskKey}` });
   return taskKey;
 }
 

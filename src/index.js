@@ -108,6 +108,7 @@ admin('recheckFailed', async (p, actor) => {
   return { queued: keys.length };
 });
 admin('reviseTask', (p, actor) => register.reviseTask(p.claimId, actor));
+admin('shippedTask', (p, actor) => register.shippedTask(p.id, p.issueKey, actor));
 // Development only: send the Monday digest as of a given day, to see its lines without waiting for Monday.
 admin('runDigest', async (p) => {
   if (!register.isDev()) throw new Error('Development only.');
@@ -315,8 +316,18 @@ export async function doneWorkAction(payload) {
   } catch {
     return { error: 'Only Jira users of this site can use Benar.' };
   }
-  const claim = (await listClaims()).find((c) => c.id === String(payload.promise_id || '').trim());
-  if (!claim) return { error: 'Give a promise id, as find-promises returns it.' };
+  // A drafted promise can be tried too: its limits without an id.
+  const list = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
+  let claim;
+  if (payload.promise_id) claim = (await listClaims()).find((c) => c.id === String(payload.promise_id).trim());
+  else {
+    try {
+      claim = await register.cleanClaim({ text: String(payload.promise || 'Drafted promise'), source: 'Draft', regions: list(payload.regions), vendors: list(payload.vendors), minTls: String(payload.min_tls || '') });
+    } catch (e) {
+      return { error: e.message };
+    }
+  }
+  if (!claim) return { error: 'Give a promise id, as find-promises returns it, or the regions, vendors or lowest TLS version of a drafted promise.' };
   const source = `${claim.source} ${claim.section || ''}`.trim();
   if (!(claim.regions?.length || claim.vendors?.length || claim.minTls)) return { promise: claim.text, source, found: [], note: 'This promise has no regions, vendors or TLS version on record, so the rules have nothing to look for.' };
   const found = await checks.shippedByRules(claim);

@@ -298,6 +298,8 @@ const LIMITS = [
   { on: (c) => c.minTls, hits: (c, t) => tlsIn(t).filter((v) => tlsNumber(v) < Number(c.minTls)), allows: (c) => `TLS ${c.minTls} or higher` },
   { on: (c) => c.maxDays, hits: (c, t) => daysIn(t).filter((d) => d.days > c.maxDays).map((d) => d.text), onlyConfirms: true },
 ];
+// Terraform resource types start with their provider (datadog_monitor): on .tf source the vendor is often only there.
+const TF_PROVIDERS = [['algolia', 'Algolia'], ['auth0', 'Auth0'], ['cloudflare', 'Cloudflare'], ['datadog', 'Datadog'], ['fastly', 'Fastly'], ['honeycombio', 'Honeycomb'], ['launchdarkly', 'LaunchDarkly'], ['mailgun', 'Mailgun'], ['newrelic', 'New Relic'], ['okta', 'Okta'], ['pagerduty', 'PagerDuty'], ['sentry', 'Sentry'], ['snowflake', 'Snowflake'], ['splunk', 'Splunk'], ['supabase', 'Supabase'], ['twilio', 'Twilio']];
 const limitHits = (claim, text, ctx) => LIMITS.filter((l) => l.on(claim)).map((l) => ({ l, hits: [...new Set(l.hits(claim, text, ctx))] })).filter((x) => x.hits.length);
 
 // The same limits as a policy for OPA or Conftest, so a Terraform plan, Kubernetes manifest or config file in a pull
@@ -326,6 +328,8 @@ tls_pattern := ${q(TLS)}
 promises := ${JSON.stringify(promises, null, '\t')}
 
 places := ${JSON.stringify(PLACES.map(([re, ids]) => ({ pattern: `(?i)${re.source}`, ids })), null, '\t')}
+
+providers := ${JSON.stringify(TF_PROVIDERS.map(([prefix, name]) => ({ prefix: `${prefix}_`, vendor: name.toLowerCase(), name })), null, '\t')}
 
 deny contains msg if {
 	some p in promises
@@ -366,6 +370,19 @@ deny contains msg if {
 	regex.match(place.pattern, value)
 	not allowed_place(place.ids, p.regions)
 	msg := sprintf("%s: %s at %s is not an allowed region (it is %s; allowed: %s). Promise: %s", [p.source, regex.find_n(place.pattern, value, 1)[0], json.marshal(path), concat(", ", place.ids), concat(", ", p.regions), p.text])
+}
+
+deny contains msg if {
+	some p in promises
+	count(p.vendors) > 0
+	walk(input, [path, _])
+	count(path) > 0
+	key := path[count(path) - 1]
+	is_string(key)
+	some v in providers
+	startswith(lower(key), v.prefix)
+	not v.vendor in p.vendors
+	msg := sprintf("%s: vendor %s (Terraform %s) at %s is not approved (approved: %s). Promise: %s", [p.source, v.name, key, json.marshal(path), concat(", ", p.vendors), p.text])
 }
 
 allowed_place(ids, regions) if {
@@ -616,12 +633,18 @@ export function renewalRows(customer, claims, live, states) {
   });
 }
 // The same rows as a few sentences to read before the call. Columns as in RENEWAL_HEAD.
+// Worst first and short enough to read out; the file has every row.
 export function renewalSummary(customer, rows) {
-  const at = rows.filter((r) => r[4]);
+  const rank = { threatened: 0, at_risk: 1 };
+  const count = (s) => s.split(' ').length;
+  const keys = (s) => (count(s) > 3 ? `${s.split(' ').slice(0, 3).join(' ')} +${count(s) - 3} more` : s);
+  const at = rows.filter((r) => r[4]).sort((a, b) => (rank[a[3]] ?? 2) - (rank[b[3]] ?? 2) || count(b[4]) - count(a[4]));
   const told = rows.filter((r) => r[5]);
-  return [`${customer.name} signed ${plural(rows.length, 'promise')} on record.`,
-    at.length ? `At stake now: ${at.map((r) => `${r[0]} (${r[4]})`).join('; ')}.` : 'No open work would break any of them.',
-    told.length ? `Being told about: ${told.map((r) => `${r[0]} (${r[5]})`).join('; ')}.` : '',
+  const work = new Set(at.flatMap((r) => r[4].split(' ')));
+  const list = (items, col) => items.slice(0, 3).map((r) => `${r[0]} (${keys(r[col])})`).join('; ') + (items.length > 3 ? `; ${items.length - 3} more in the file` : '');
+  return [`${customer.name} signed ${plural(rows.length, 'promise')} on record${at.length ? `; ${at.length} of them ${at.length === 1 ? 'is' : 'are'} at stake from ${plural(work.size, 'open work item')}` : ''}.`,
+    at.length ? `Most at stake: ${list(at, 4)}.` : 'No open work would break any of them.',
+    told.length ? `Being told about: ${list(told, 5)}.` : '',
     customer.noticeDays ? `Their notice period is ${plural(customer.noticeDays, 'day')}.` : ''].filter(Boolean).join(' ');
 }
 export const RENEWAL_HEAD = ['Source', 'Promise', 'Notice (days)', 'Standing now', 'Open work that would break it', 'Changes they are being told about', 'Work so far'];

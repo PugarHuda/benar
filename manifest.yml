@@ -205,8 +205,23 @@ modules:
         promise_id:
           title: Promise id
           type: string
-          required: true
-          description: The promise id, as find-promises returns it.
+          required: false
+          description: The promise id, as find-promises returns it. Leave it out to try a drafted promise by its limits.
+        regions:
+          title: Allowed regions
+          type: string
+          required: false
+          description: For a drafted promise, the allowed cloud regions, separated by commas, such as eu-central-1, eu-west-1.
+        vendors:
+          title: Approved vendors
+          type: string
+          required: false
+          description: For a drafted promise, the approved vendors, separated by commas.
+        min_tls:
+          title: Lowest TLS version
+          type: string
+          required: false
+          description: For a drafted promise, the lowest TLS version allowed, such as 1.2.
     - key: get-check-receipt
       name: Look up a Benar check
       function: action-receipt

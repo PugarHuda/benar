@@ -15,6 +15,8 @@ const STANDING = {
 
 // How open work changes with the new wording: which items become safe, which start to conflict.
 function Preview({ result, busy, onSave, onCancel, isNew, signers = [] }) {
+  const [tasks, setTasks] = useState({});
+  const makeTask = (k) => invoke('shippedTask', { id: result.id, issueKey: k }).then((t) => setTasks((x) => ({ ...x, [k]: `Task ${t} made.` })), (e) => setTasks((x) => ({ ...x, [k]: e.message })));
   const hits = (v) => v === 'breaks' || v === 'at_risk';
   const all = result.rows || [];
   const rows = all.filter((r) => !r.done);
@@ -52,7 +54,12 @@ function Preview({ result, busy, onSave, onCancel, isNew, signers = [] }) {
       {result.shipped?.length ? (
         <SectionMessage appearance="warning" title={`${result.shipped.length} finished in the last 90 days ${result.shipped.length === 1 ? 'names' : 'name'} something it does not allow`}>
           <Text>{`Found by the promise's limits alone (regions, vendors, TLS), without the AI check.${result.shippedSigners?.count ? ` If this work shipped, the promise may already be untrue for ${result.shippedSigners.count} ${result.shippedSigners.count === 1 ? 'customer' : 'customers'} who signed it (${money(result.shippedSigners.arr)} a year).` : ''}`}</Text>
-          {result.shipped.map((r) => <Text key={r.issueKey}><Link href={`/browse/${r.issueKey}`}>{`${r.issueKey} ${r.summary}`}</Link>{`: ${r.why}`}</Text>)}
+          {result.shipped.map((r) => (
+            <Stack key={r.issueKey} space="space.050">
+              <Text><Link href={`/browse/${r.issueKey}`}>{`${r.issueKey} ${r.summary}`}</Link>{`: ${r.why}`}</Text>
+              <Inline>{tasks[r.issueKey] ? <Text size="small">{tasks[r.issueKey]}</Text> : <Button spacing="compact" onClick={() => makeTask(r.issueKey)}>Make a task to look into it</Button>}</Inline>
+            </Stack>
+          ))}
         </SectionMessage>
       ) : null}
       <Text color="color.text.subtle">{`Tried on ${rows.length} open work items${all.length > rows.length ? ` and ${all.length - rows.length} finished in the last 30 days` : ''}. ${rows.length - safe.length - broken.length - same.length} open ones are not affected either way.`}</Text>
