@@ -373,3 +373,22 @@ export const questionnaireAction = jiraUsersOnly(async (payload) => {
     return { error: e.message };
   }
 });
+
+// A Jira Automation step: Benar's last check of a work item, as smart values, from storage only (no AI, no check budget).
+// With stopIfBroken the rule stops while the work item would make a promise untrue and nobody has decided on it.
+export async function automationCheck(payload) {
+  const key = String(payload?.issueKey || '').trim().toUpperCase();
+  if (!/^[A-Z][A-Z0-9_]+-\d+$/.test(key)) return { errors: [{ message: `Benar: "${key}" is not a work item key. Use {{issue.key}}.` }] };
+  try {
+    await requireIssue(key);
+  } catch {
+    return { errors: [{ message: `Benar: no work item ${key} that the rule actor can see.` }] };
+  }
+  const view = await checks.issueView(key);
+  const open = (view.findings || []).filter((f) => f.open);
+  const promises = [...new Set(open.map((f) => `${f.claim?.source} ${f.claim?.section || ''}`.trim()))].join(', ');
+  const status = view.pending ? 'Not checked yet' : view.generated ? 'Benar task' : statusLabel(view)[0];
+  const stop = payload.stopIfBroken === true || payload.stopIfBroken === 'true';
+  if (stop && open.length) return { errors: [{ message: `Benar: ${key} would make a promise to customers untrue (${promises}). Record a decision in the Benar panel on the work item.` }] };
+  return { status, openFindings: open.length, promises, checkedAt: view.checkedAt || '' };
+}

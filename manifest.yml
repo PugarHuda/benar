@@ -114,6 +114,10 @@ modules:
         - get-check-receipt
         - get-agent-instructions
         - check-done-work
+  automation:actionProvider:
+    - key: benar-automation
+      actions:
+        - benar-automation-check
   rovo:mcp:
     - key: benar-mcp
       name: Benar promise check
@@ -127,6 +131,46 @@ modules:
         - get-agent-instructions
         - check-done-work
   action:
+    - key: benar-automation-check
+      name: 'Benar: check promises'
+      function: automation-check
+      actionVerb: GET
+      description: Benar's last check of a work item, from storage with no AI call. Can stop the rule while the work item would make a promise to customers untrue.
+      config:
+        resource: automation
+        render: native
+      inputs:
+        issueKey:
+          title: Work item
+          description: The key of the work item, usually {{issue.key}}
+          type: string
+          required: true
+        stopIfBroken:
+          title: Stop the rule while a promise would break
+          description: When true, the rule stops while the work item has a finding nobody has decided on
+          type: boolean
+          required: false
+      outputs:
+        status:
+          description: Benar's status for the work item, such as Breaks a promise or No promise affected
+          type: string
+          nullable: false
+        openFindings:
+          description: How many findings wait for a decision
+          type: integer
+          nullable: false
+        promises:
+          description: The promises those findings are about, such as DPA v3 §4.2
+          type: string
+          nullable: false
+        checkedAt:
+          description: When Benar last checked the work item
+          type: string
+          nullable: false
+      outputContext:
+        entityName: promisecheck
+        outputType: OBJECT
+        outputDomain: benar
     - key: check-planned-change
       name: Check a planned change
       function: action-check
@@ -275,6 +319,8 @@ modules:
       handler: index.agentInstructionsAction
     - key: action-done
       handler: index.doneWorkAction
+    - key: automation-check
+      handler: index.automationCheck
 resources:
   - key: panel
     path: src/frontend/panel.jsx
@@ -284,6 +330,8 @@ resources:
     path: src/frontend/macro.jsx
   - key: gadget
     path: src/frontend/gadget.jsx
+  - key: automation
+    path: src/frontend/automation.jsx
   - key: icons
     path: static/icons
   - key: agent

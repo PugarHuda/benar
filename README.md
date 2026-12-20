@@ -62,6 +62,7 @@ flowchart LR
 - **Promises end.** A promise can carry the date its contract ends. The day after, it stops holding work, its findings are dropped, and it stays on record under *Ended promises*.
 - **Dashboard gadget.** *Benar promises*: how many promises hold and which work items wait for a decision, for the whole site or one space.
 - **Weekly digest.** On Mondays every promise owner gets a Jira notification listing the work items that still wait for a decision on their promises, the notice periods that end that week, and their promises that keep being waived.
+- **A step in Jira Automation.** *Benar: check promises* reads Benar's last check of a work item, from storage with no AI call, and gives later steps `{{fetchedBenarPromisecheck.status}}`, `.openFindings`, `.promises` and `.checkedAt`. With *Stop the rule* ticked, the rule stops while the work item would make a promise untrue and nobody has decided, and the rule's audit log says which promise: a release or deployment rule can wait on it. Tried on the development site with a manual rule on a held work item: stopped with *Benar: LUMEN-1 would make a promise to customers untrue (DPA v3 §4.2)*, and without the tick logged *Breaks a promise: 1 open, DPA v3 §4.2*.
 - **Still true, and a weekly control test.** The owner (or a Jira admin) can confirm on the Promises tab that a promise still says what the company does; the audit trail records it. A promise nobody confirmed for 90 days, or for the interval it sets itself (a security control every 30 days, where data is stored every 180), gets a line in its owner's Monday digest; the Confluence macro shows when its owner last confirmed it. In the same digest, the rules alone (regions, vendors, TLS, no AI and no check budget) look at work finished in the last 7 days, and the owner of a promise some of it breaks gets the count; *Check finished work* on the Promises tab names them, as does the Benar agent or the `check-done-work` MCP tool; it searches as the person asking, so it names only work they can see. Either line is enough to send the digest, through a work item the owner may see.
 - **Promises that keep being waived.** When work is marked *Not affected* on 3 of the last 10 work items that touched a promise, the Promises tab flags it: practice may have moved on, and the promise should be revised or held to. *Make a task to revise it* assigns that decision to the promise owner. Every promise also shows how many work items touched it and what was decided: not affected, redesigned, customers notified, promise revised. A cost line puts the work it held (and how much of it in the last 30 days) and the times it was waived next to the customers and annual contract value behind it, for the renewal where its wording can change.
 - **Failed checks.** Next to *Checks today*, the Benar page names the work items whose check failed today. Their gate stays closed until a check passes; *Check them again* queues them all.
@@ -172,7 +173,7 @@ Forge gives an app that is not a paid Marketplace app $1 of model use per hour, 
 
 ## Built with
 
-Forge (UI Kit, issue context and issue panel, dashboard gadget, Confluence macro, triggers, scheduled triggers, async events, KVS, workflow validator, Jira entity properties), Forge LLM (Claude Sonnet 5.5), Rovo agents and actions, `rovo:mcp`. Outside Atlassian, only in the customer's own CI: OPA / Conftest (Rego) and a GitHub Action with SARIF output.
+Forge (UI Kit, issue context and issue panel, dashboard gadget, Confluence macro, a Jira Automation action, triggers, scheduled triggers, async events, KVS, workflow validator, Jira entity properties), Forge LLM (Claude Sonnet 5.5), Rovo agents and actions, `rovo:mcp`. Outside Atlassian, only in the customer's own CI: OPA / Conftest (Rego) and a GitHub Action with SARIF output.
 
 No outside servers and no egress: `forge eligibility` reports the production version as eligible for the Runs on Atlassian program.
 
@@ -185,7 +186,7 @@ forge deploy -e development
 forge install --site <site>.atlassian.net -p Jira -e development
 ```
 
-The code running in production for judging is tagged `v3.60-codegeist` (production version 3.60.0).
+The code running in production for judging is tagged `v3.61-codegeist` (production version 3.61.0).
 
 On this machine, run the Forge CLI through `./fg` (Git Bash) or `fg.cmd` (PowerShell). They run it on a bundled Node 24.
 
