@@ -1,7 +1,7 @@
 // The Benar page: register of promises and customers, imports, exports, questionnaires and sample data.
 import { getAppContext, route } from '@forge/api';
 import { kvs } from '@forge/kvs';
-import { CLAIMS_SCHEMA, ANSWERS_SCHEMA, CONFLICTS_SCHEMA, verifyConflicts, rollout, rolloutWithoutNames, exposure, isOpen, isHeld, isLive, statusLabel, impact, shipping, standing, claimStanding, customersFromCsv, toCsv, adfToText, norm, sealHash, verifySeals, flagdConfig, regoPolicy, agentsFile, waived, promiseRecord, promiseCost, renewalRows, RENEWAL_HEAD } from './check.js';
+import { CLAIMS_SCHEMA, ANSWERS_SCHEMA, CONFLICTS_SCHEMA, verifyConflicts, rollout, rolloutWithoutNames, exposure, isOpen, isHeld, isLive, statusLabel, impact, shipping, standing, claimStanding, customersFromCsv, toCsv, adfToText, norm, sealHash, verifySeals, flagdConfig, regoPolicy, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, RENEWAL_HEAD } from './check.js';
 import { SAMPLE_CLAIMS, SAMPLE_CUSTOMERS, SAMPLE_ISSUES } from './sample.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
@@ -106,7 +106,7 @@ export async function registerView() {
     ended: ended.map((e) => ({ id: e.value.id, text: e.value.text, source: `${e.value.source} ${e.value.section || ''}`.trim(), until: e.value.until })).sort((a, b) => b.until.localeCompare(a.until)),
     isAdmin: admin,
     gateMode: gateMode === 'warn' ? 'warn' : 'hold',
-    policy: claims.some((c) => c.regions?.length || c.vendors?.length || c.minTls) ? regoPolicy(claims) : null,
+    policy: claims.some((c) => c.regions?.length || c.vendors?.length || c.minTls) ? regoPolicy(claims, undefined, await ownerNames(claims)) : null,
     agents: claims.length ? agentsFile(claims) : null,
     items,
     atRisk: hideNames(exposure(openIds, claims, customers)),
@@ -137,16 +137,24 @@ function byCustomer(live, claims, customers) {
 }
 
 // What keeping each promise costs right now: how many work items it affects, and how many days they were held in total.
+// Display names only, never email addresses. ponytail: one lookup per owner per page load; cache if owners grow.
+async function ownerNames(claims) {
+  const ids = [...new Set(claims.filter((c) => c.owner && (c.regions?.length || c.vendors?.length || c.minTls)).map((c) => c.owner))].slice(0, 20);
+  const users = await Promise.all(ids.map((id) => jira(route`/rest/api/3/user?accountId=${id}`).catch(() => null)));
+  return Object.fromEntries(ids.map((id, i) => [id, users[i]?.displayName]).filter(([, n]) => n));
+}
+
 function heldWork(states) {
   const cost = new Map();
   for (const f of states.flatMap((s) => s.findings)) {
     if (f.verdict === 'unsure' && !f.needsReview) continue;
     const d = f.decision;
     const end = isHeld(f) || (d.type === 'notify' && !d.sentAt) ? Date.now() : d.sentAt ? Math.min(Date.now(), new Date(d.sentAt).getTime() + d.noticeDays * DAY) : new Date(d.at).getTime();
-    const was = cost.get(f.claimId) || { items: 0, days: 0 };
-    cost.set(f.claimId, { items: was.items + 1, days: was.days + (f.since ? Math.max(0, end - new Date(f.since).getTime()) / DAY : 0) });
+    const was = cost.get(f.claimId) || { items: 0, days: 0, recent: 0 };
+    const recent = f.since && Date.now() - new Date(f.since).getTime() <= 30 * DAY ? 1 : 0;
+    cost.set(f.claimId, { items: was.items + 1, recent: was.recent + recent, days: was.days + (f.since ? Math.max(0, end - new Date(f.since).getTime()) / DAY : 0) });
   }
-  return new Map([...cost].map(([id, c]) => [id, { items: c.items, days: Math.round(c.days) }]));
+  return new Map([...cost].map(([id, c]) => [id, { items: c.items, recent: c.recent, days: Math.round(c.days) }]));
 }
 
 // Daily snapshot of how many promises hold. Site-wide, so it reads as the app.
@@ -520,8 +528,9 @@ export async function customerCsv(customerId) {
   if (!cu) throw new Error('That customer is no longer on record.');
   const live = states.filter((s) => isLive(s, issues.get(s.issueKey)));
   const rows = renewalRows(cu, claims, live, states);
+  const summary = renewalSummary(cu, rows);
   rows.unshift(['', `${cu.name}: ${rows.length} promises signed, annual contract value ${cu.arr || 0}, notice ${cu.noticeDays || 0} days`, '', '', '', '', new Date().toISOString().slice(0, 10)]);
-  return toCsv(RENEWAL_HEAD, rows);
+  return { csv: toCsv(RENEWAL_HEAD, rows), summary };
 }
 
 // With a promise id: the evidence for that one promise, every entry about it or about work that touched it.

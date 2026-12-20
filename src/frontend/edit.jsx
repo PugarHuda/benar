@@ -51,7 +51,7 @@ function Preview({ result, busy, onSave, onCancel, isNew, signers = [] }) {
       {list('finished, conflict already', 'removed', already)}
       {result.shipped?.length ? (
         <SectionMessage appearance="warning" title={`${result.shipped.length} finished in the last 90 days ${result.shipped.length === 1 ? 'names' : 'name'} something it does not allow`}>
-          <Text>Found by the promise's limits alone (regions, vendors, TLS), without the AI check.</Text>
+          <Text>{`Found by the promise's limits alone (regions, vendors, TLS), without the AI check.${result.shippedSigners?.count ? ` If this work shipped, the promise may already be untrue for ${result.shippedSigners.count} ${result.shippedSigners.count === 1 ? 'customer' : 'customers'} who signed it (${money(result.shippedSigners.arr)} a year).` : ''}`}</Text>
           {result.shipped.map((r) => <Text key={r.issueKey}><Link href={`/browse/${r.issueKey}`}>{`${r.issueKey} ${r.summary}`}</Link>{`: ${r.why}`}</Text>)}
         </SectionMessage>
       ) : null}
@@ -353,14 +353,15 @@ export function Customers({ data, reload }) {
   if (!data.isAdmin) return <Text>Only Jira admins can see which customers signed what.</Text>;
   const run = (text) => act(async () => { const r = await invoke('importCustomers', { csv: text }); setResult(r); if (r.saved) { setCsv(''); setRound((n) => n + 1); await reload(); } });
   const remove = (c) => <Button appearance="subtle" spacing="compact" isDisabled={busy} onClick={() => act(async () => { await invoke('deleteCustomer', { id: c.id }); await reload(); })}>Remove</Button>;
-  const forRenewal = (c) => <Button spacing="compact" isDisabled={busy} onClick={() => act(async () => setBrief({ c, csv: await invoke('customerCsv', { customerId: c.id }) }))}>For renewal</Button>;
+  const forRenewal = (c) => <Button spacing="compact" isDisabled={busy} onClick={() => act(async () => setBrief({ c, ...(await invoke('customerCsv', { customerId: c.id })) }))}>For renewal</Button>;
   return (
     <Stack space="space.300">
       {errorBox}
       {brief ? (
         <Stack space="space.050">
           <FileCard fileName={`benar-${brief.c.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${new Date().toISOString().slice(0, 10)}.csv`} fileType="text/csv" onDownload={() => new Blob([`\uFEFF${brief.csv}`], { type: 'text/csv' })} />
-          <Text size="small" color="color.text.subtle">{`For a renewal call with ${brief.c.name}: each promise they signed, how it stands, the open work that would break it, the changes they are being told about, and what was decided so far.`}</Text>
+          <Text>{brief.summary}</Text>
+          <Text size="small" color="color.text.subtle">{`The file, for a renewal call with ${brief.c.name}: each promise they signed, how it stands, the open work that would break it, the changes they are being told about, and what was decided so far.`}</Text>
         </Stack>
       ) : null}
       <DynamicTable

@@ -599,7 +599,7 @@ export async function runPreview(id) {
 // Rules only, no AI and no check budget: work finished in the last 90 days that names a region, vendor or TLS
 // version this promise does not allow. Searched as the person asking, so only work they can see is named.
 // ponytail: newest 100 only; page through if a site finishes more.
-async function shippedByRules(claim) {
+export async function shippedByRules(claim) {
   if (!(claim.regions?.length || claim.vendors?.length || claim.minTls)) return [];
   const jql = 'statusCategory = Done AND resolved >= -90d ORDER BY resolved DESC';
   const r = await jira(route`/rest/api/3/search/jql`, { method: 'POST', body: JSON.stringify({ jql, fields: ['summary', 'description'], maxResults: 100 }) }, 'user');
@@ -612,7 +612,9 @@ async function shippedByRules(claim) {
 export async function startPreview(claim, { apply = false, actor } = {}) {
   const id = newId('P');
   const shipped = await shippedByRules(claim).catch(() => []);
-  await kvs.set(`preview:${id}`, { id, claim, apply, actor, shipped, status: 'running' }, { ttl: { value: 1, unit: 'DAYS' } });
+  const signed = shipped.length ? exposure([claim.id], [claim], await listCustomers()) : null;
+  const shippedSigners = signed && { count: signed.count, arr: signed.arr };
+  await kvs.set(`preview:${id}`, { id, claim, apply, actor, shipped, shippedSigners, status: 'running' }, { ttl: { value: 1, unit: 'DAYS' } });
   return id;
 }
 

@@ -308,6 +308,25 @@ export async function findPromisesAction(payload) {
   };
 }
 
+// For an agent: finished work that already names a region, vendor or TLS version a promise does not allow. Rules only.
+export async function doneWorkAction(payload) {
+  try {
+    await requireJiraUser();
+  } catch {
+    return { error: 'Only Jira users of this site can use Benar.' };
+  }
+  const claim = (await listClaims()).find((c) => c.id === String(payload.promise_id || '').trim());
+  if (!claim) return { error: 'Give a promise id, as find-promises returns it.' };
+  const source = `${claim.source} ${claim.section || ''}`.trim();
+  if (!(claim.regions?.length || claim.vendors?.length || claim.minTls)) return { promise: claim.text, source, found: [], note: 'This promise has no regions, vendors or TLS version on record, so the rules have nothing to look for.' };
+  const found = await checks.shippedByRules(claim);
+  return {
+    promise: claim.text, source, searched: 'Work finished in the last 90 days that you can see, newest 100.',
+    found: found.map((r) => ({ work_item: r.issueKey, summary: r.summary, why: r.why })),
+    note: found.length ? 'Named by the promise limits alone, without the AI check: look at each before saying the promise was broken.' : 'None of that work names something this promise does not allow.',
+  };
+}
+
 // The promises as they are now, for a coding agent: an AGENTS.md written once goes stale when a promise changes.
 export const agentInstructionsAction = async () => ({ instructions: agentsFile(await listClaims()) });
 

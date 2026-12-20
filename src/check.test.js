@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gateDecision, doneRecently, gateVerdict as verdictOf, gateOutcome, dueForReview, ownerMustDecide, REVIEW_DAYS, parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig, appAuthor, regoPolicy, commentBody, tlsNumber, agentsFile, waived, promiseRecord, promiseCost, renewalRows, vendorPattern } from './check.js';
+import { gateDecision, doneRecently, gateVerdict as verdictOf, gateOutcome, dueForReview, ownerMustDecide, REVIEW_DAYS, parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig, appAuthor, regoPolicy, commentBody, tlsNumber, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, vendorPattern } from './check.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
 import { CONTEXT_CASES } from './bench-context.js';
@@ -398,6 +398,7 @@ test('the policy export carries only promises with limits, and its patterns are 
   const pattern = JSON.parse(rego.match(/region_pattern := (.*)/)[1]).replace('(?i)', '');
   assert.deepEqual('provider "aws" { region = "us-east-1" }'.match(new RegExp(pattern, 'gi')), ['us-east-1']);
   assert.match(rego, /^package benar$/m);
+  assert.match(regoPolicy([{ ...claims[0], owner: 'acc-1' }], '2027-01-01T00:00:00Z', { 'acc-1': 'Dana Kim' }), /"source": "DPA §4 \(owner: Dana Kim\)"/);
   assert.equal((rego.match(/^deny contains msg if/gm) || []).length, 4);
   const places = JSON.parse(rego.slice(rego.indexOf('places := ') + 10, rego.indexOf('\n\n', rego.indexOf('places := '))));
   const frankfurt = places.find((p) => p.ids.includes('eu-central-1'));
@@ -457,6 +458,13 @@ test('promiseCost: work held and waivers next to the contracts behind the promis
   assert.equal(promiseCost({ items: 0, days: 0 }, { waived: 0 }, { count: 3, arr: 900000 }), null);
   assert.equal(promiseCost({ items: 4, days: 2 }, { waived: 1 }, { count: 10, arr: 2430000 }), 'Cost so far: it held 4 work items for 2 days and was marked not affected 1 time. 10 customers signed it ($2,430,000 a year): renewal is the time to change wording that keeps costing.');
   assert.equal(promiseCost({ items: 1, days: 1 }, { waived: 0 }, { count: 0, arr: 0 }), 'Cost so far: it held 1 work item for 1 day.');
+  assert.equal(promiseCost({ items: 5, days: 9, recent: 2 }, { waived: 0 }, null), 'Cost so far: it held 5 work items (2 in the last 30 days) for 9 days.');
+});
+
+test('renewalSummary: what is at stake and what they are being told, in sentences', () => {
+  const rows = [['DPA §1', 'EU only', 30, 'at risk', 'K-1 K-2', '', ''], ['DPA', 'MFA', 30, 'holds', '', 'K-3', ''], ['SLA', '99.9%', 30, 'holds', '', '', '']];
+  assert.equal(renewalSummary({ name: 'Halden', noticeDays: 30 }, rows), 'Halden signed 3 promises on record. At stake now: DPA §1 (K-1 K-2). Being told about: DPA (K-3). Their notice period is 30 days.');
+  assert.equal(renewalSummary({ name: 'Q' }, [rows[2]]), 'Q signed 1 promise on record. No open work would break any of them.');
 });
 
 test('renewalRows: only the promises the customer signed and is not exempt from, with the work behind each', () => {

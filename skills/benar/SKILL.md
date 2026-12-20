@@ -31,6 +31,7 @@ If no such version reaches the goal, the choice belongs to people: notify the cu
 
 ## Other tools
 
+- `check-done-work`: work finished in the last 90 days that names a region, vendor or TLS version a promise does not allow (rules only, no AI). Give the promise id from `find-promises`.
 - `get-agent-instructions`: every promise and its limits (regions, vendors, TLS, retention) as AGENTS.md text, as they are now. Read it at the start of a larger task; still check each concrete plan.
 - `find-promises`: what has been promised about a topic, such as encryption or AI.
 - `list-open-decisions`: work items that wait for a decision.
