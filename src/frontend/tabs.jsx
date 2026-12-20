@@ -181,7 +181,7 @@ export function Questionnaire({ data }) {
             <Inline space="space.100" alignBlock="center" shouldWrap>
               <Text weight="semibold">{a.question}</Text>
               {/* How far the answer can be trusted, at a glance: on record, on record but about to change, or not on record. */}
-              {a.basis.length ? <Lozenge appearance={a.changing.length ? 'moved' : 'success'}>{a.changing.length ? 'On record, open work may change it' : `On record · ${a.basis.length} ${a.basis.length === 1 ? 'promise' : 'promises'}`}</Lozenge> : null}
+              {a.basis.length ? <Lozenge appearance={a.changing.length ? 'moved' : 'success'}>{a.changing.length ? 'Open work may change it' : `On record · ${a.basis.length} ${a.basis.length === 1 ? 'promise' : 'promises'}`}</Lozenge> : null}
             </Inline>
             {a.basis.length ? <Text>{a.answer}</Text> : <Inline space="space.100" alignBlock="center"><Lozenge appearance="moved">No promise on record</Lozenge><Text>Ask the security team.</Text></Inline>}
             {a.basis.map((b) => <Text key={b.promise} size="small" color="color.text.subtle">{`${b.source}: "${b.promise}"`}</Text>)}
