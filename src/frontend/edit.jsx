@@ -230,15 +230,16 @@ function AddPromises({ reload }) {
 }
 
 // The limits of every promise as an OPA / Conftest policy, for pull requests that change infrastructure.
-function Export({ title, help, fileName, text }) {
+// A file to download, and Show to read it on the page when a browser refuses the download.
+function Export({ title, help, fileName, text, csv = false }) {
   const [open, setOpen] = useState(false);
   if (!text) return null;
   return (
     <Stack space="space.100">
-      <Heading size="small">{title}</Heading>
+      {title ? <Heading size="small">{title}</Heading> : null}
       <Text size="small" color="color.text.subtle">{help}</Text>
       <Inline space="space.100">
-        <FileCard fileName={fileName} fileType="text/plain" onDownload={() => new Blob([text], { type: 'text/plain' })} />
+        <FileCard fileName={fileName} fileType={csv ? 'text/csv' : 'text/plain'} onDownload={() => new Blob([csv ? `\uFEFF${text}` : text], { type: csv ? 'text/csv' : 'text/plain' })} />
         <Button appearance="subtle" spacing="compact" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'}</Button>
       </Inline>
       {open ? <CodeBlock language="text" text={text} /> : null}
@@ -263,10 +264,8 @@ export function Promises({ data, reload }) {
       {errorBox}
       {claim ? <EditPromise key={claim.id} claim={claim} close={() => setEditing(null)} reload={reload} customers={data.customers} /> : null}
       {evidence ? (
-        <Stack space="space.050">
-          <FileCard fileName={`benar-evidence-${evidence.c.id}-${new Date().toISOString().slice(0, 10)}.csv`} fileType="text/csv" onDownload={() => new Blob([`\uFEFF${evidence.csv}`], { type: 'text/csv' })} />
-          <Text size="small" color="color.text.subtle">{`Evidence for ${evidence.c.source} ${evidence.c.section || ''}: every audit entry about this promise or about work that touched it, ending with the latest seal.`}</Text>
-        </Stack>
+        <Export csv fileName={`benar-evidence-${evidence.c.id}-${new Date().toISOString().slice(0, 10)}.csv`} text={evidence.csv}
+          help={`Evidence for ${evidence.c.source} ${evidence.c.section || ''}: every audit entry about this promise or about work that touched it, ending with the latest seal.`} />
       ) : null}
       <DynamicTable
         rowsPerPage={20}
@@ -317,7 +316,7 @@ export function Promises({ data, reload }) {
   );
 }
 
-const CSV_HELP = 'Columns: name, annual value, notice days, documents (separate with ;), and optionally terms, e.g. C02=60; C13=exempt, and a renewal date such as 2027-03-31. An account export from Salesforce or HubSpot works once its columns carry these names. A customer with the same name is updated.';
+const CSV_HELP = 'Columns: name, annual value, notice days, documents (separate with ;), and optionally terms, e.g. C02=60; C13=exempt, and a renewal date such as 2027-03-31. An account export from Salesforce or HubSpot works once its columns carry these names. A customer with the same name is updated; columns the file does not have keep what was on record.';
 const fromBase64 = (b64) => new TextDecoder().decode(Uint8Array.from(atob(String(b64).split(',').pop()), (c) => c.charCodeAt(0)));
 const terms = (t, claims) => Object.entries(t || {}).map(([id, v]) => {
   const c = claims.find((x) => x.id === id);
@@ -366,9 +365,9 @@ export function Customers({ data, reload }) {
       {errorBox}
       {brief ? (
         <Stack space="space.050">
-          <FileCard fileName={`benar-${brief.c.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${new Date().toISOString().slice(0, 10)}.csv`} fileType="text/csv" onDownload={() => new Blob([`\uFEFF${brief.csv}`], { type: 'text/csv' })} />
           <Text>{brief.summary}</Text>
-          <Text size="small" color="color.text.subtle">{`The file, for a renewal call with ${brief.c.name}: each promise they signed, how it stands, the open work that would break it, the changes they are being told about, and what was decided so far.`}</Text>
+          <Export csv fileName={`benar-${brief.c.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${new Date().toISOString().slice(0, 10)}.csv`} text={brief.csv}
+            help={`The file, for a renewal call with ${brief.c.name}: each promise they signed, how it stands, the open work that would break it, the changes they are being told about, and what was decided so far.`} />
           <Export title={`For ${brief.c.name} themselves`} fileName={`promises-${brief.c.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${new Date().toISOString().slice(0, 10)}.txt`} text={brief.statement}
             help="Each promise they signed and whether a change is coming, without work items or contract value. A draft: read it before you send it." />
         </Stack>

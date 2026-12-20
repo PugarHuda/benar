@@ -208,8 +208,10 @@ export async function importCustomers(csv, actor) {
   if (errors.length) return { saved: 0, errors: errors.slice(0, 10) };
   const byName = new Map((await listCustomers()).map((c) => [c.name.toLowerCase(), c]));
   for (const c of customers) {
-    const id = byName.get(c.name.toLowerCase())?.id || newId('K');
-    await kvs.set(`customer:${id}`, { id, ...c });
+    const old = byName.get(c.name.toLowerCase());
+    const id = old?.id || newId('K');
+    // Fields the file has no column for keep what was on record.
+    await kvs.set(`customer:${id}`, { arr: 0, noticeDays: 0, terms: {}, ...old, ...c, id });
   }
   const known = new Set((await listClaims()).map((c) => c.source));
   const unknown = [...new Set(customers.flatMap((c) => c.documents))].filter((d) => !known.has(d));

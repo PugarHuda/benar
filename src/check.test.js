@@ -516,3 +516,11 @@ test('renewalsDue: within 30 days, to the owners of promises the customer signed
   assert.deepEqual([...due.keys()], ['u1']);
   assert.deepEqual(due.get('u1'), ['Halden renews on 2027-01-15, in 25 days, and signed DPA §1: renewal is when that wording can change']);
 });
+
+test('customersFromCsv: a file without value, notice or terms columns leaves them out, so import keeps them', () => {
+  const { customers, errors } = customersFromCsv('Name,Documents,Contract renewal date\nHalden,DPA v3,2027-01-15');
+  assert.deepEqual(errors, []);
+  assert.deepEqual(customers[0], { name: 'Halden', documents: ['DPA v3'], renewsOn: '2027-01-15' });
+  const old = { id: 'K01', name: 'Halden', arr: 420000, noticeDays: 60, documents: ['DPA v3'], terms: { C02: { noticeDays: 90 } } };
+  assert.deepEqual({ arr: 0, noticeDays: 0, terms: {}, ...old, ...customers[0], id: old.id }, { ...old, renewsOn: '2027-01-15' });
+});

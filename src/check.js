@@ -769,12 +769,14 @@ export function customersFromCsv(text) {
   const col = (re, not = /$^/) => (head || []).findIndex((h) => re.test(h.toLowerCase()) && !not.test(h.toLowerCase()));
   // "Contract renewal date", as Salesforce and HubSpot exports name it, is the renewal date, not the documents.
   const at = { name: col(/name|customer/), arr: col(/value|arr|revenue/), notice: col(/notice/), docs: col(/doc|signed|contract/, /renew/), terms: col(/term|exception/), renews: col(/renew/) };
-  if (at.name < 0 || at.docs < 0) throw new Error('The first row must name the columns: name, annual value, notice days, documents, terms.');
+  if (at.name < 0 || at.docs < 0) throw new Error('The first row must name the columns: at least name and documents; also annual value, notice days, terms and renewal date if you have them.');
   const errors = [];
   const customers = [];
   rows.forEach((r, i) => {
     const num = (k) => (at[k] < 0 || !r[at[k]] ? 0 : Number(r[at[k]].replace(/[$€£,\s]/g, '')));
-    const c = { name: r[at.name], arr: num('arr'), noticeDays: num('notice'), documents: (r[at.docs] || '').split(';').map((d) => d.trim()).filter(Boolean), terms: {} };
+    // Only the columns the file has: a CRM export with no value or terms column must not wipe them on import.
+    const c = { name: r[at.name], documents: (r[at.docs] || '').split(';').map((d) => d.trim()).filter(Boolean),
+      ...(at.arr < 0 ? {} : { arr: num('arr') }), ...(at.notice < 0 ? {} : { noticeDays: num('notice') }), ...(at.terms < 0 ? {} : { terms: {} }) };
     for (const t of at.terms < 0 ? [] : (r[at.terms] || '').split(';').map((x) => x.trim()).filter(Boolean)) {
       const m = t.match(/^(\S+)\s*=\s*(exempt|\d+)$/i);
       if (m) c.terms[m[1]] = /exempt/i.test(m[2]) ? { exempt: true } : { noticeDays: Number(m[2]) };
@@ -784,7 +786,7 @@ export function customersFromCsv(text) {
     if (renews) c.renewsOn = renews;
     if (!c.name) errors.push(`Row ${i + 2}: no name.`);
     else if (renews && !(/^\d{4}-\d{2}-\d{2}$/.test(renews) && new Date(renews).toISOString().startsWith(renews))) errors.push(`Row ${i + 2} (${c.name}): the renewal date must look like 2027-03-31.`);
-    else if (!Number.isFinite(c.arr) || !Number.isFinite(c.noticeDays) || c.arr < 0 || c.noticeDays < 0) errors.push(`Row ${i + 2} (${c.name}): annual value and notice days must be numbers.`);
+    else if ([c.arr ?? 0, c.noticeDays ?? 0].some((n) => !Number.isFinite(n) || n < 0)) errors.push(`Row ${i + 2} (${c.name}): annual value and notice days must be numbers.`);
     else customers.push(c);
   });
   return { customers, errors };

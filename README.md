@@ -124,6 +124,7 @@ Forge gives an app that is not a paid Marketplace app $1 of model use per hour, 
 - **Naming the app or agent** behind a conflicting comment is covered by tests only: on the test site, Automation rules commented as their owner, so no live app-account comment was produced.
 - **The GitHub Action** runs on Linux x86_64 runners only, and was run on this repository's own example files, not on another team's repository. With `sarif: true` it also sends the failures to GitHub code scanning.
 - **Renewal dates** must look like 2027-03-31. An export that writes 03/31/2027 is refused with the row named. The comparison with a newer document version and the draft for the customer are covered by tests; on the test sites no customer signed a document with a newer version on record. Renewals within 30 days are added to the Monday digest of the owners of promises the customer signed, only in a digest that goes out anyway.
+- **Document versions** are recognised by a name that ends in v and a number (*DPA v3*, *DPA v4*); *DPA 2027* or *DPA (rev. 2)* is not compared with an earlier version.
 - **Promises must be written down.** Benar checks work against promises it has on record; an unwritten promise, or one only in an email, is invisible to it.
 - **Scale.** Storage lists every tracked work item for the Benar page, which suits hundreds of open work items, not tens of thousands.
 
