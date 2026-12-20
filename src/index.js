@@ -4,6 +4,7 @@ import { Queue } from '@forge/events';
 import { kvs } from '@forge/kvs';
 import * as checks from './checks.js';
 import * as register from './register.js';
+import { syncGraph } from './graph.js';
 import { isOpen, statusLabel, agentsFile } from './check.js';
 import { requireAdmin, requireIssue, requireJiraUser, markPending, useCheckBudget, listClaims, listCustomers, listStates, getState, claimsVersion, audit, textHash, jira, noteFailure, clearFailure, failuresToday } from './store.js';
 import { route } from '@forge/api';
@@ -57,7 +58,11 @@ resolver.define('answerRequest', async ({ payload, context }) => {
 // ponytail: the app id from manifest.yml; the Benar page is /jira/apps/<app id>/<environment id>.
 const APP_ID = '11b59eba-5b6c-41e2-a931-9ca3da5fb665';
 const benarPage = (c) => (c?.siteUrl && c?.environmentId ? `${c.siteUrl}/jira/apps/${APP_ID}/${c.environmentId}` : '');
-resolver.define('registerView', ({ context }) => register.registerView(benarPage(context), context.accountId));
+resolver.define('registerView', async ({ context }) => {
+  // Background jobs have no site address; Teamwork Graph objects link back to this page.
+  if (benarPage(context) && (await kvs.get('meta:page')) !== benarPage(context)) await kvs.set('meta:page', benarPage(context));
+  return register.registerView(benarPage(context), context.accountId);
+});
 resolver.define('listProjects', () => register.listProjects());
 // The same rules-only search as the check-done-work tool, for anyone on the Promises tab; it names only work they can see.
 resolver.define('checkDoneWork', ({ payload }) => doneWorkAction({ promise_id: payload?.id }));
@@ -217,6 +222,7 @@ export async function daily() {
   await register.weeklyDigest();
   // Work items the daily check limit kept waiting: a new day has a new allowance.
   for (const s of await listStates()) if (s.waiting && !s.hash) await check(s.issueKey);
+  await syncGraph().catch((e) => console.warn('Teamwork Graph', e.message));
 }
 
 export async function onJob({ body }) {
@@ -228,6 +234,7 @@ export async function onJob({ body }) {
   try {
     const done = await checks.checkIssue(body.issueKey, { force: body.force, actor: body.actor });
     await clearFailure(body.issueKey).catch(() => {});
+    await syncGraph().catch((e) => console.warn('Teamwork Graph', e.message));
     return done;
   } catch (e) {
     if (!e.quota) {
@@ -392,3 +399,5 @@ export async function automationCheck(payload) {
   if (stop && open.length) return { errors: [{ message: `Benar: ${key} would make a promise to customers untrue (${promises}). Record a decision in the Benar panel on the work item.` }] };
   return { status, openFindings: open.length, promises, checkedAt: view.checkedAt || '' };
 }
+
+export { onConnectionChange as onGraphConnection } from './graph.js';

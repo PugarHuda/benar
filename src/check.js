@@ -997,3 +997,22 @@ export function adfToText(node) {
   const inner = (own ? `${own}\n` : '') + (node.content || []).map(adfToText).join('');
   return ['paragraph', 'heading', 'listItem', 'codeBlock', 'blockquote'].includes(node.type) ? inner + '\n' : inner;
 }
+
+// Teamwork Graph: each promise is a document, linked to the open work that would make it untrue, so Rovo search and chat find it.
+// No contract value or customer names: Teamwork Graph takes no financial data, and they stay with admins in Benar.
+export function promiseObjects(claims, states, page, now = new Date().toISOString()) {
+  return claims.map((c) => {
+    const breaking = states.filter((s) => (s.findings || []).some((f) => f.claimId === c.id && isOpen(f)));
+    const name = `${c.source}${c.section ? ` ${c.section}` : ''}`;
+    const text = [`Promise to customers (${name}): ${c.text}`, c.confirmedAt ? `Its owner last confirmed it on ${c.confirmedAt.slice(0, 10)}.` : '',
+      breaking.length ? `Open work that would make it untrue: ${breaking.map((s) => `${s.issueKey} ${s.summary || ''}`.trim()).join('; ')}.` : 'No open work makes it untrue.'].filter(Boolean).join('\n');
+    const obj = {
+      schemaVersion: '1.0', id: `benar-promise-${c.id}`, updateSequenceNumber: Date.parse(now), displayName: `${name}: ${c.text}`.slice(0, 255),
+      description: text.slice(0, 1000), url: page || 'https://developer.atlassian.com/', createdAt: c.createdAt || now, lastUpdatedAt: now,
+      permissions: [{ accessControls: [{ principals: [{ type: 'ATLASSIAN_WORKSPACE' }] }] }],
+      'atlassian:document': { type: { category: 'DOCUMENT', mimeType: 'text/plain' }, content: { mimeType: 'text/plain', text }, labels: ['benar', 'customer-promise'] },
+    };
+    if (breaking.length) obj.associations = { lastUpdatedAt: now, set: [{ associationType: 'issueIdOrKeys', values: breaking.map((s) => s.issueKey) }] };
+    return obj;
+  });
+}

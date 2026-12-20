@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gateDecision, doneRecently, gateVerdict as verdictOf, gateOutcome, dueForReview, reviewsDue, ownerMustDecide, REVIEW_DAYS, parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig, appAuthor, regoPolicy, commentBody, tlsNumber, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, vendorPattern, contractDiff, customerStatement, renewalsDue, compareWithRecord, upgradeEffect, overview, stated, norm, vague, madeJustNow, plural } from './check.js';
+import { promiseObjects, gateDecision, doneRecently, gateVerdict as verdictOf, gateOutcome, dueForReview, reviewsDue, ownerMustDecide, REVIEW_DAYS, parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig, appAuthor, regoPolicy, commentBody, tlsNumber, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, vendorPattern, contractDiff, customerStatement, renewalsDue, compareWithRecord, upgradeEffect, overview, stated, norm, vague, madeJustNow, plural } from './check.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
 import { CONTEXT_CASES } from './bench-context.js';
@@ -684,4 +684,17 @@ test('customersFromCsv reads a Salesforce contract export and a HubSpot company 
   const hs = customersFromCsv('Record ID,Company name,Company owner,Amount,Signed documents,Renewal date\n123,Lumen,Ana,"1,200",DPA v3,2027-01-15');
   assert.deepEqual(hs.customers[0], { name: 'Lumen', documents: ['DPA v3'], arr: 1200, renewsOn: '2027-01-15' });
   assert.throws(() => customersFromCsv('Account Name,Contract End Date\nX,2027-01-01'), /add the signed documents/);
+});
+
+test('promiseObjects sends each promise to Teamwork Graph linked to the open work that breaks it, without money', () => {
+  const claims = [{ id: 'C01', source: 'DPA v3', section: '§4.2', text: 'Data stays in the EU.' }, { id: 'C02', source: 'MSA', text: 'TLS 1.2 or later.' }];
+  const states = [{ issueKey: 'KAN-4', summary: 'Move logs to us-east-1', findings: [{ claimId: 'C01', verdict: 'breaks' }] },
+    { issueKey: 'KAN-9', summary: 'Decided', findings: [{ claimId: 'C01', verdict: 'breaks', decision: { type: 'notify' } }] }];
+  const [a, b] = promiseObjects(claims, states, 'https://x.atlassian.net/jira/apps/a/e', '2026-12-21T00:00:00.000Z');
+  assert.equal(a.id, 'benar-promise-C01');
+  assert.deepEqual(a.associations.set[0], { associationType: 'issueIdOrKeys', values: ['KAN-4'] });
+  assert.match(a['atlassian:document'].content.text, /KAN-4 Move logs to us-east-1/);
+  assert.equal(b.associations, undefined);
+  assert.match(b['atlassian:document'].content.text, /No open work/);
+  assert.doesNotMatch(JSON.stringify([a, b]), /\$|arr/i);
 });

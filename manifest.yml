@@ -118,6 +118,21 @@ modules:
     - key: benar-automation
       actions:
         - benar-automation-check
+  graph:connector:
+    - key: benar-promises-graph
+      name: Benar customer promises
+      icons:
+        light: https://raw.githubusercontent.com/PugarHuda/benar/main/static/icons/benar.svg
+        dark: https://raw.githubusercontent.com/PugarHuda/benar/main/static/icons/benar.svg
+      objectTypes:
+        - atlassian:document
+      capabilities:
+        replicatesPermissions: false
+        syncFidelity: mirror
+        supportsIncrementalSync: false
+      datasource:
+        onConnectionChange:
+          function: graph-connection
   rovo:mcp:
     - key: benar-mcp
       name: Benar promise check
@@ -319,6 +334,8 @@ modules:
       handler: index.agentInstructionsAction
     - key: action-done
       handler: index.doneWorkAction
+    - key: graph-connection
+      handler: index.onGraphConnection
     - key: automation-check
       handler: index.automationCheck
 resources:
@@ -358,6 +375,9 @@ permissions:
     - write:jira-work
     - read:jira-user
     - storage:app
+    - read:object:jira
+    - write:object:jira
+    - delete:object:jira
     - manage:jira-configuration
     - read:page:confluence
     - read:confluence-content.summary
