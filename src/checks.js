@@ -590,18 +590,20 @@ export async function runPreview(id) {
       stopped = e.message;
     }
   });
-  const shipped = await shippedByRules(job.claim, new Set(rows.map((r) => r.issueKey))).catch(() => []);
+  const seen = new Set(rows.map((r) => r.issueKey));
+  const shipped = (job.shipped || []).filter((r) => !seen.has(r.issueKey));
   await kvs.set(`preview:${id}`, { ...job, status: 'done', rows, examples, shipped, total: states.length, stopped: stopped || null }, { ttl: { value: 1, unit: 'DAYS' } });
   if (job.apply) await applyPreview(id, job.actor);
 }
 
 // Rules only, no AI and no check budget: work finished in the last 90 days that names a region, vendor or TLS
-// version this promise does not allow. ponytail: newest 100 only; page through if a site finishes more.
-async function shippedByRules(claim, seen) {
+// version this promise does not allow. Searched as the person asking, so only work they can see is named.
+// ponytail: newest 100 only; page through if a site finishes more.
+async function shippedByRules(claim) {
   if (!(claim.regions?.length || claim.vendors?.length || claim.minTls)) return [];
   const jql = 'statusCategory = Done AND resolved >= -90d ORDER BY resolved DESC';
-  const r = await jira(route`/rest/api/3/search/jql`, { method: 'POST', body: JSON.stringify({ jql, fields: ['summary', 'description'], maxResults: 100 }) });
-  return (r.issues || []).filter((i) => !seen.has(i.key)).map((i) => {
+  const r = await jira(route`/rest/api/3/search/jql`, { method: 'POST', body: JSON.stringify({ jql, fields: ['summary', 'description'], maxResults: 100 }) }, 'user');
+  return (r.issues || []).map((i) => {
     const [f] = applyRules([], [claim], `${i.fields.summary || ''}\n\n${adfToText(i.fields.description)}`);
     return f && { issueKey: i.key, summary: i.fields.summary, why: f.why };
   }).filter(Boolean).slice(0, 20);
@@ -609,7 +611,8 @@ async function shippedByRules(claim, seen) {
 
 export async function startPreview(claim, { apply = false, actor } = {}) {
   const id = newId('P');
-  await kvs.set(`preview:${id}`, { id, claim, apply, actor, status: 'running' }, { ttl: { value: 1, unit: 'DAYS' } });
+  const shipped = await shippedByRules(claim).catch(() => []);
+  await kvs.set(`preview:${id}`, { id, claim, apply, actor, shipped, status: 'running' }, { ttl: { value: 1, unit: 'DAYS' } });
   return id;
 }
 
