@@ -312,6 +312,14 @@ test('a safe version may not state as done what nobody said', () => {
   assert.deepEqual(statedAsDone('The vendor was approved by legal.', 'The vendor was approved by legal, in the EU.', claims), []);
 });
 
+test('sign-off in plain words counts as stated as done', () => {
+  assert.deepEqual(statedAsDone('Send voice notes to Acme.', 'Send voice notes to Acme; legal is fine with Acme for this.', []), ['legal is fine with Acme for this']);
+  assert.deepEqual(statedAsDone('Use Acme.', 'Use Acme, since security signed off in March.', []), ['security signed off in March']);
+  assert.deepEqual(statedAsDone('Add Acme.', 'Add Acme (notice was sent to customers).', []), ['notice was sent to customers)']);
+  assert.deepEqual(statedAsDone('Add Acme.', 'Add Acme after legal is fine with it.', []), []);
+  assert.deepEqual(statedAsDone('Legal is fine with Acme.', 'Legal is fine with Acme, in the EU.', []), []);
+});
+
 test('a condition is not a claim that something was done', () => {
   assert.deepEqual(statedAsDone('Send voice notes to Deepgram.', 'Send voice notes to Deepgram once customers have been notified of it.', []), []);
   assert.deepEqual(statedAsDone('Send voice notes to Acme.', 'Send voice notes to Acme, which is our approved vendor for speech.', []), ['is our approved vendor for speech']);

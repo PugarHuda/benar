@@ -145,16 +145,19 @@ function replaceInRun(nodes, find, replace) {
 // Replace exact words in the summary and the description, keeping the formatting. Edits that match nothing are dropped.
 // A safe version may not state as done what nobody said was done. The model is told so; this catches it when it does
 // anyway: "already listed", "has been approved" and the like, found in the new text but in neither the old one nor a promise.
-// ponytail: a phrase list, not understanding; it misses "legal is fine with Acme". Add phrases as reviews find them.
+// ponytail: a phrase list, not understanding; it misses wording it does not list ("Acme is cleared to go"). Add phrases as reviews find them.
 const DONE = /\b(?:already|has been|have been|is now|are now|was|were)\s+(?:(?:formally|fully|officially)\s+)?(?:listed|approved|signed|added|notified|certified|registered|agreed|reviewed|audited|accepted|confirmed|cleared|vetted|allowlisted|whitelisted)\b[^.;\n]*|\b(?:is|are)\s+(?:an?|our|the)\s+(?:approved|listed|certified|registered|vetted)\s+(?:vendor|subprocessor|sub-processor|provider|processor)s?\b[^.;\n]*/gi;
+// Sign-off in plain words: "legal is fine with Acme", "security signed off", "notice was sent".
+const SIGNOFF = /\b(?:legal|security|compliance|privacy|procurement|the dpo|our dpo|customers?)\s+(?:(?:is|are|was|were)\s+(?:fine|ok|okay|happy|on board)\s+with|(?:has\s+|have\s+)?(?:signed off|okayed|approved|agreed to|been told|been informed)|gave\s+(?:the\s+|their\s+)?(?:go-ahead|green light|sign-off))\b[^.;\n]*|\bnotice\s+(?:was\s+|has been\s+)?(?:given|sent)\b[^.;\n]*/gi;
 export function statedAsDone(before, after, claims) {
   const known = norm(`${before}\n${claims.map((c) => c.text).join('\n')}`);
   // Compared on the verb and the word after it ("approved by"), so a sentence the work item already had may be extended.
   const core = (m) => norm(m).split(' ').slice(0, m.match(/^(?:has|have|is|are) /i) ? 4 : 3).join(' ');
   // "once it has been approved" is a condition, which is what the model is asked to write.
   const condition = (i) => /\b(?:once|after|until|when|if|before|unless)\b[^.;\n]{0,40}$/i.test(String(after).slice(Math.max(0, i - 60), i));
-  const found = [...String(after).matchAll(DONE)].filter((m) => !condition(m.index)).map((m) => m[0].trim());
-  return [...new Set(found)].filter((m) => !known.includes(core(m)));
+  const found = [...String(after).matchAll(DONE), ...String(after).matchAll(SIGNOFF)].filter((m) => !condition(m.index)).map((m) => m[0].trim());
+  // One phrase can match both lists ("already listed ... notice given"): keep the longer.
+  return [...new Set(found)].filter((m, _, all) => !all.some((o) => o !== m && o.includes(m))).filter((m) => !known.includes(core(m)));
 }
 
 export function applyEdits(summary, description, edits) {
