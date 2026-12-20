@@ -804,6 +804,7 @@ export function compareWithRecord(source, read, claims) {
 
 // For the Monday digest: promises nobody has confirmed for `days`, one line for their owner, since practice can drift
 // from a promise with no work item ever touching it. Counted from the last "Still true", or from when it was added.
+// A promise may set its own interval (reviewDays): a security control every 30 days, where data is stored every 180.
 // ponytail: promises added before this field have no date and are skipped until someone confirms them once.
 export function reviewsDue(claims, now, days = REVIEW_DAYS) {
   const out = new Map();
@@ -811,7 +812,7 @@ export function reviewsDue(claims, now, days = REVIEW_DAYS) {
     const since = c.confirmedAt || c.addedAt;
     if (!c.owner || !since || c.status === 'revising') continue;
     const n = Math.floor((now.getTime() - Date.parse(since)) / 864e5);
-    if (n < days) continue;
+    if (n < (c.reviewDays || days)) continue;
     out.set(c.owner, [...(out.get(c.owner) || []), `${`${c.source} ${c.section || ''}`.trim()}: ${c.confirmedAt ? 'last confirmed' : 'added'} ${since.slice(0, 10)}, ${n} days ago. Is it still what the company does? Confirm it on the Benar page with Still true, or revise it`]);
   }
   return out;
@@ -927,10 +928,27 @@ export function readDate(text) {
 // Columns: name, annual value, notice days, documents (split by ;), terms such as "C02=60; C13=exempt" (optional).
 export function customersFromCsv(text) {
   const [head, ...rows] = parseCsv(text);
-  const col = (re, not = /$^/) => (head || []).findIndex((h) => re.test(h.toLowerCase()) && !not.test(h.toLowerCase()));
-  // "Contract renewal date", as Salesforce and HubSpot exports name it, is the renewal date, not the documents.
-  const at = { name: col(/name|customer/), arr: col(/value|arr|revenue/), notice: col(/notice/), docs: col(/doc|signed|contract/, /renew/), terms: col(/term|exception/), renews: col(/renew/) };
-  if (at.name < 0 || at.docs < 0) throw new Error('The first row must name the columns: at least name and documents; also annual value, notice days, terms and renewal date if you have them.');
+  // The first pattern that names a column wins, so a CRM export is read as it comes: a Salesforce contract export
+  // (Account Name, Contract End Date, Special Terms) or a HubSpot company or deal export (Company name, Amount).
+  const col = (patterns, not = /$^/) => {
+    const names = (head || []).map((h) => h.toLowerCase().trim());
+    for (const re of patterns) {
+      const i = names.findIndex((h) => re.test(h) && !not.test(h));
+      if (i >= 0) return i;
+    }
+    return -1;
+  };
+  // "Contract renewal date" is the renewal date, not the documents. A company's annual revenue is not what it pays,
+  // a Salesforce "Owner Expiration Notice" warns the account owner, and "Special Terms" or "Contract Term" are free text or months.
+  const at = {
+    name: col([/^(account|company|customer)( name)?$/, /^name$/, /name|customer/], /number|owner/),
+    arr: col([/contract value|annual value|\bacv\b|\barr\b/, /^amount$/, /value|arr|amount/, /revenue/]),
+    notice: col([/notice/], /owner/),
+    docs: col([/documents?|signed|agreements?/, /contract|doc/], /renew|number|term|date|status|owner|value|id$/),
+    terms: col([/^terms$|exception/, /terms/], /special|contract term|payment/),
+    renews: col([/renew/, /contract end|end date|expir/]),
+  };
+  if (at.name < 0 || at.docs < 0) throw new Error('The first row must name the columns: at least name and documents; also annual value, notice days, terms and renewal date if you have them. From Salesforce or HubSpot, add the signed documents as a field (such as Documents) to the export.');
   const errors = [];
   const customers = [];
   rows.forEach((r, i) => {

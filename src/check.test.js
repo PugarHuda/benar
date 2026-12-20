@@ -673,4 +673,15 @@ test('a promise nobody confirmed for 90 days reminds its owner', () => {
   assert.deepEqual([...due.keys()], ['u1']);
   assert.equal(due.get('u1').length, 1);
   assert.match(due.get('u1')[0], /^DPA v3 §4\.2: added 2027-01-02, 150 days ago/);
+  // its own interval: confirmed 31 days ago, due when it asks for every 30 days
+  assert.equal(reviewsDue([{ ...claims[1], reviewDays: 30 }], now).get('u1').length, 1);
+});
+
+test('customersFromCsv reads a Salesforce contract export and a HubSpot company export as they come', () => {
+  const sf = customersFromCsv('Contract Number,Account Name,Contract Name,Status,Contract Start Date,Contract End Date,Contract Term,Owner Expiration Notice,Special Terms,Annual Revenue,Contract Value,Documents__c\n00000100,Halden Bank,MSA,Activated,2026-04-01,2027-03-31,12,30,Net 45,90000000,"420,000",DPA v3; MSA 2026');
+  assert.deepEqual(sf.errors, []);
+  assert.deepEqual(sf.customers[0], { name: 'Halden Bank', documents: ['DPA v3', 'MSA 2026'], arr: 420000, renewsOn: '2027-03-31' });
+  const hs = customersFromCsv('Record ID,Company name,Company owner,Amount,Signed documents,Renewal date\n123,Lumen,Ana,"1,200",DPA v3,2027-01-15');
+  assert.deepEqual(hs.customers[0], { name: 'Lumen', documents: ['DPA v3'], arr: 1200, renewsOn: '2027-01-15' });
+  assert.throws(() => customersFromCsv('Account Name,Contract End Date\nX,2027-01-01'), /add the signed documents/);
 });

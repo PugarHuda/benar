@@ -48,6 +48,7 @@ function App() {
             <Lozenge appearance={STANDING[p.standing].appearance}>{STANDING[p.standing].label}</Lozenge>
           </Inline>
           <Text>{p.text}</Text>
+          {p.confirmedAt ? <Text size="small">{`Its owner confirmed on ${new Date(p.confirmedAt).toLocaleDateString()} that it is still what the company does.`}</Text> : null}
           {p.open ? <Text size="small">{`${p.open} open work item${p.open === 1 ? '' : 's'} in Jira would make this untrue if shipped as planned.`}</Text> : null}
           {p.items?.map((i) => <Text key={i.key} size="small"><Link href={`${site}/browse/${i.key}`} openNewTab>{i.key}</Link> {i.summary}</Text>)}
         </Stack>

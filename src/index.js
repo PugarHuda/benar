@@ -59,6 +59,8 @@ const APP_ID = '11b59eba-5b6c-41e2-a931-9ca3da5fb665';
 const benarPage = (c) => (c?.siteUrl && c?.environmentId ? `${c.siteUrl}/jira/apps/${APP_ID}/${c.environmentId}` : '');
 resolver.define('registerView', ({ context }) => register.registerView(benarPage(context), context.accountId));
 resolver.define('listProjects', () => register.listProjects());
+// The same rules-only search as the check-done-work tool, for anyone on the Promises tab; it names only work they can see.
+resolver.define('checkDoneWork', ({ payload }) => doneWorkAction({ promise_id: payload?.id }));
 resolver.define('confirmClaim', ({ payload, context }) => register.confirmClaim(payload?.id, context.accountId));
 resolver.define('answerQuestionnaire', ({ payload }) => register.answerQuestionnaire(payload.text));
 

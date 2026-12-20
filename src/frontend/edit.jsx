@@ -90,14 +90,14 @@ const lines = (t) => t.split('\n').map((r) => r.trim()).filter(Boolean);
 
 function EditPromise({ claim, close, reload, customers = [] }) {
   const [draft, setDraft] = useState({
-    ...claim, regions: (claim.regions || []).join(', '), vendors: (claim.vendors || []).join(', '), maxDays: String(claim.maxDays || ''), minTls: claim.minTls || '', until: claim.until || '',
+    ...claim, regions: (claim.regions || []).join(', '), vendors: (claim.vendors || []).join(', '), maxDays: String(claim.maxDays || ''), reviewDays: String(claim.reviewDays || ''), minTls: claim.minTls || '', until: claim.until || '',
     hold: (claim.examples?.hold || []).join('\n'), pass: (claim.examples?.pass || []).join('\n'),
   });
   const { preview, start } = usePreview();
   const { busy, act, errorBox } = useAct();
   const set = (k) => (e) => setDraft((d) => ({ ...d, [k]: e.target.value }));
   const payload = () => ({ id: claim.id, text: draft.text, source: draft.source, section: draft.section, topic: draft.topic, owner: draft.owner, controls: draft.controls || '', enforce: draft.enforce || null,
-    regions: commas(draft.regions), vendors: commas(draft.vendors), maxDays: draft.maxDays.trim() || 0, minTls: draft.minTls.trim(), until: draft.until, examples: { hold: lines(draft.hold), pass: lines(draft.pass) },
+    regions: commas(draft.regions), vendors: commas(draft.vendors), maxDays: draft.maxDays.trim() || 0, reviewDays: draft.reviewDays.trim() || 0, minTls: draft.minTls.trim(), until: draft.until, examples: { hold: lines(draft.hold), pass: lines(draft.pass) },
   });
   const reworded = draft.text.trim() !== claim.text;
 
@@ -115,6 +115,7 @@ function EditPromise({ claim, close, reload, customers = [] }) {
         <Inline space="space.100">
           <Stack><Label labelFor="edit-section">Section</Label><Textfield id="edit-section" defaultValue={draft.section} onChange={set('section')} /></Stack>
           <Stack><Label labelFor="edit-topic">Topic</Label><Textfield id="edit-topic" defaultValue={draft.topic} onChange={set('topic')} /></Stack>
+          <Stack><Label labelFor="edit-review">Confirm it is still true every (days)</Label><Textfield id="edit-review" placeholder="90" defaultValue={draft.reviewDays} onChange={set('reviewDays')} /></Stack>
           <Stack><Label labelFor="edit-controls">Controls it evidences (optional)</Label><Textfield id="edit-controls" placeholder="SOC 2 CC6.1; ISO 27001 A.5.34" defaultValue={draft.controls || ''} onChange={set('controls')} /></Stack>
         </Inline>
         <Heading size="xsmall">Limits that code checks by itself (optional)</Heading>
@@ -257,12 +258,16 @@ const coverage = (claims) => {
 export function Promises({ data, reload }) {
   const [editing, setEditing] = useState(null);
   const [evidence, setEvidence] = useState(null);
+  const [done, setDone] = useState(null);
   const { busy, act, errorBox } = useAct();
+  const limited = (c) => Boolean(c.regions?.length || c.vendors?.length || c.minTls);
+  const doneButton = (c) => limited(c) ? <Button spacing="compact" isDisabled={busy} onClick={() => act(async () => setDone(await invoke('checkDoneWork', { id: c.id })))}>Check finished work</Button> : null;
   const claim = data.claims.find((c) => c.id === editing);
   const actions = (c) => (
     <ButtonGroup>
       <Button spacing="compact" isDisabled={busy} onClick={() => setEditing(c.id)}>Edit</Button>
       <Button spacing="compact" isDisabled={busy} onClick={() => act(async () => setEvidence({ c, csv: await invoke('auditCsv', { claimId: c.id }) }))}>Evidence</Button>
+      {doneButton(c)}
       <Button spacing="compact" isDisabled={busy} onClick={() => act(async () => { await invoke('confirmClaim', { id: c.id }); await reload(); })}>Still true</Button>
       <Button appearance="subtle" spacing="compact" isDisabled={busy} onClick={() => act(async () => { await invoke('deleteClaim', { id: c.id }); await reload(); })}>Remove</Button>
     </ButtonGroup>
@@ -274,6 +279,13 @@ export function Promises({ data, reload }) {
       {evidence ? (
         <Export csv fileName={`benar-evidence-${evidence.c.id}-${new Date().toISOString().slice(0, 10)}.csv`} text={evidence.csv}
           help={`Evidence for ${evidence.c.source} ${evidence.c.section || ''}: every audit entry about this promise or about work that touched it, ending with the latest seal.`} />
+      ) : null}
+      {done ? (
+        <SectionMessage appearance={done.found?.length ? 'warning' : done.error ? 'error' : 'success'} title={done.error || (done.found.length ? `${done.found.length} finished ${done.found.length === 1 ? 'work item names' : 'work items name'} something ${done.source} does not allow` : `No finished work names something ${done.source} does not allow`)}>
+          {done.error ? null : <Text>{`${done.searched || ''} Found by the promise's limits alone, without the AI check, so look at each before saying the promise was broken.`}</Text>}
+          {(done.found || []).map((r) => <Text key={r.work_item}><Link href={`/browse/${r.work_item}`}>{`${r.work_item} ${r.summary}`}</Link>{`: ${r.why}`}</Text>)}
+          <Inline><Button spacing="compact" appearance="subtle" onClick={() => setDone(null)}>Close</Button></Inline>
+        </SectionMessage>
       ) : null}
       {data.claims.length ? <Text>{coverage(data.claims)}</Text> : null}
       <DynamicTable
@@ -297,7 +309,7 @@ export function Promises({ data, reload }) {
                 {c.costLine ? <Text size="small">{c.costLine}</Text> : null}
                 {c.record?.touched ? <Text size="small" color="color.text.subtle">{`${c.record.touched} work ${c.record.touched === 1 ? 'item' : 'items'} touched it: ${c.record.waived} not affected, ${c.record.redesigned} redesigned, ${c.record.notified} notified, ${c.record.revised} revised`}</Text> : null}
                 {c.until ? <Text size="small" color="color.text.subtle">{`Ends ${c.until}`}</Text> : null}
-                {c.confirmedAt ? <Text size="small" color="color.text.subtle">{`Confirmed still true ${new Date(c.confirmedAt).toLocaleDateString()}`}</Text> : null}
+                {c.confirmedAt || c.reviewDays ? <Text size="small" color="color.text.subtle">{[c.confirmedAt && `Confirmed still true ${new Date(c.confirmedAt).toLocaleDateString()}`, c.reviewDays && `every ${c.reviewDays} days`].filter(Boolean).join(', ')}</Text> : null}
                 {c.touched && Date.now() - new Date(c.touched).getTime() < 90 * 86400000
                   ? <Text size="small" color="color.text.subtle">{`Last touched by work ${new Date(c.touched).toLocaleDateString()}`}</Text>
                   : <Lozenge appearance="default">{c.touched ? 'Untested 90+ days' : 'Untested by work'}</Lozenge>}
@@ -306,8 +318,12 @@ export function Promises({ data, reload }) {
             cell('k', String(c.signed)),
             cell('w', c.cost.items ? `${c.cost.items} ${c.cost.items === 1 ? 'item' : 'items'}, ${c.cost.days} ${c.cost.days === 1 ? 'day' : 'days'}` : ''),
             cell('o', c.owner ? <User accountId={c.owner} /> : ''),
-            cell('x', data.isAdmin ? actions(c) : c.owner && c.owner === data.me
-              ? <Button spacing="compact" isDisabled={busy} onClick={() => act(async () => { await invoke('confirmClaim', { id: c.id }); await reload(); })}>Still true</Button> : ''),
+            cell('x', data.isAdmin ? actions(c) : (
+              <ButtonGroup>
+                {c.owner && c.owner === data.me ? <Button spacing="compact" isDisabled={busy} onClick={() => act(async () => { await invoke('confirmClaim', { id: c.id }); await reload(); })}>Still true</Button> : null}
+                {doneButton(c)}
+              </ButtonGroup>
+            )),
           ],
         }))}
       />

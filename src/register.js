@@ -28,12 +28,14 @@ export async function cleanClaim(input) {
   const strings = (value, max, size) => (Array.isArray(value) ? value : []).map((v) => String(v).trim().slice(0, size)).filter(Boolean).slice(0, max);
   const maxDays = Number(input.maxDays ?? old?.maxDays) || null;
   if (maxDays !== null && !(maxDays > 0 && maxDays <= 36500)) throw new Error('The longest allowed time must be a number of days.');
+  const reviewDays = Number(input.reviewDays ?? old?.reviewDays) || null;
+  if (reviewDays !== null && !(reviewDays >= 7 && reviewDays <= 365)) throw new Error('Confirm a promise every 7 to 365 days.');
   const minTls = str('minTls', 4) || null;
   if (minTls && !/^1\.[0-3]$/.test(minTls)) throw new Error('The lowest TLS version must be 1.0, 1.1, 1.2 or 1.3.');
   const until = str('until', 10) || null;
   if (until && !/^\d{4}-\d{2}-\d{2}$/.test(until)) throw new Error('The end date must look like 2027-06-30.');
   const examples = input.examples ?? old?.examples;
-  const limits = { until, vendors: strings(input.vendors ?? old?.vendors, 60, 100), maxDays, minTls, examples: { hold: strings(examples?.hold, 5, 1000), pass: strings(examples?.pass, 5, 1000) } };
+  const limits = { until, vendors: strings(input.vendors ?? old?.vendors, 60, 100), maxDays, reviewDays, minTls, examples: { hold: strings(examples?.hold, 5, 1000), pass: strings(examples?.pass, 5, 1000) } };
   const claim = { ...old, ...limits, id: old?.id || newId('C'), text: str('text', 2000), source: str('source', 200), section: str('section', 100), topic: str('topic', 60), owner: str('owner', 200) || null, controls: str('controls', 200), pageId: str('pageId', 40) || null, enforce: ('enforce' in input ? input.enforce : old?.enforce) === 'warn' ? 'warn' : null, regions, keywords: old?.keywords || [], status: 'active' };
   if (!claim.text || !claim.source) throw new Error('A promise needs its text and the document it comes from.');
   return claim;
@@ -350,7 +352,7 @@ export async function documentStatus(source) {
   // Every reader sees the count. Only the work items the reader can open in Jira are named; a reader without Jira access sees none.
   const keys = [...new Set(mine.flatMap(openKeys))];
   const seen = keys.length ? await fetchIssues(keys, 'user').catch(() => new Map()) : new Map();
-  return { found: true, source, lastCheckedAt: last, promises: mine.map((c) => ({ id: c.id, text: c.text, section: c.section, topic: c.topic, standing: claimStanding(c.id, live), open: openKeys(c).length, items: openKeys(c).filter((k) => seen.has(k)).map((k) => ({ key: k, summary: seen.get(k).summary })) })) };
+  return { found: true, source, lastCheckedAt: last, promises: mine.map((c) => ({ id: c.id, text: c.text, section: c.section, topic: c.topic, confirmedAt: c.confirmedAt || null, standing: claimStanding(c.id, live), open: openKeys(c).length, items: openKeys(c).filter((k) => seen.has(k)).map((k) => ({ key: k, summary: seen.get(k).summary })) })) };
 }
 
 // ---------- promises that contradict each other ----------
@@ -514,7 +516,7 @@ export async function weeklyDigest(now = new Date()) {
   const done = await finishedWork(7, 'app').catch(() => []);
   for (const c of done.length ? claims.filter((x) => x.owner) : []) {
     const hits = await shippedByRules(c, done);
-    if (hits.length) reviews.set(c.owner, [...(reviews.get(c.owner) || []), `${c.source} ${c.section || ''}`.trim() + `: this week's rules test found ${hits.length} finished work ${hits.length === 1 ? 'item that names' : 'items that name'} something it does not allow. Ask the Benar agent in Rovo (or the check-done-work MCP tool) which ones.`]);
+    if (hits.length) reviews.set(c.owner, [...(reviews.get(c.owner) || []), `${c.source} ${c.section || ''}`.trim() + `: this week's rules test found ${hits.length} finished work ${hits.length === 1 ? 'item that names' : 'items that name'} something it does not allow. See which with Check finished work on the Promises tab of the Benar page.`]);
   }
   for (const s of all.filter((x) => isLive(x, issues.get(x.issueKey)))) {
     for (const f of s.findings) {
