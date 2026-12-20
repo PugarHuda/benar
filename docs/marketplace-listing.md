@@ -20,4 +20,12 @@ Submitting it needs a Marketplace partner account; this is the text to paste.
 
 **Pricing:** free during the hackathon judging period; paid tiers to be set before listing.
 
-**Before submitting:** privacy policy and terms URLs, support contact, screenshots (the Devpost gallery has them), app logo 144×144.
+**Privacy policy:** https://github.com/PugarHuda/benar/blob/main/PRIVACY.md
+
+**Terms of use:** https://github.com/PugarHuda/benar/blob/main/TERMS.md
+
+**Support:** https://github.com/PugarHuda/benar/issues
+
+**Logo (144×144):** [`docs/logo-144.png`](logo-144.png). Screenshots: `docs/overview.png`, `docs/action-pr.png` and the Devpost gallery.
+
+**Still needed, by the account owner:** a Marketplace partner account (it means accepting the Atlassian Marketplace Partner Agreement), then *Create new app listing* in the partner portal with the text above, choosing the Forge app 11b59eba-5b6c-41e2-a931-9ca3da5fb665 and its production environment.

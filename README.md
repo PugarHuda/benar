@@ -14,6 +14,26 @@ The same promises fail a pull request. In [an example repository](https://github
 
 ![A GitHub pull request in benar-action-demo with three failed checks, each naming the promise it breaks and how many customers signed it: Security Addendum v2 §2.1 on TLS, DPA v3 §6.1 on Datadog, DPA v3 §4.2 on us-east-1](docs/action-pr.png)
 
+## One promise, end to end
+
+One sentence, *Application logs are stored only in the EU (eu-central-1, eu-west-1)* from DPA v3 §4.2, is held everywhere work about it is planned, built or promised again:
+
+```mermaid
+flowchart LR
+  P["DPA v3 §4.2<br/>logs stay in the EU<br/>10 customers, $2.43M a year"]
+  P --> J["Jira work item<br/>panel quotes both texts"]
+  J --> G["Workflow gate<br/>refuses Done until decided"]
+  G --> D["Decision<br/>redesign, notify, revise, not affected"]
+  P --> T["Try it first<br/>new wording against open work"]
+  P --> CI["benar.rego in CI<br/>fails the pull request"]
+  P --> A["MCP / Rovo<br/>agent checks its plan"]
+  A --> R["Receipt<br/>quoted in the pull request"]
+  P --> Q["Questionnaire<br/>answer cites the promise"]
+  D --> L["Sealed audit trail<br/>evidence export"]
+  R --> L
+  P --> W["Monday digest<br/>held work, reviews, weekly rules test"]
+```
+
 ## What it does
 
 - **Checks automatically.** A trigger queues every created work item, every edited summary or description and every new comment for a check against all active promises. Checks run in the background. Subtask summaries are read as part of the plan, and a new or renamed subtask has its parent checked again. Like comments, they can add a finding, never remove one: only an edit or a decision does that. When an edit makes a finding go away, the audit trail records who edited it and the words that are gone, and a comment on the work item tells the promise owner.
@@ -42,6 +62,7 @@ The same promises fail a pull request. In [an example repository](https://github
 - **Promises end.** A promise can carry the date its contract ends. The day after, it stops holding work, its findings are dropped, and it stays on record under *Ended promises*.
 - **Dashboard gadget.** *Benar promises*: how many promises hold and which work items wait for a decision, for the whole site or one space.
 - **Weekly digest.** On Mondays every promise owner gets a Jira notification listing the work items that still wait for a decision on their promises, the notice periods that end that week, and their promises that keep being waived.
+- **Still true, and a weekly control test.** The owner (or a Jira admin) can confirm on the Promises tab that a promise still says what the company does; the audit trail records it. A promise nobody confirmed for 90 days, since it was added or last confirmed, gets a line in its owner's Monday digest. In the same digest, the rules alone (regions, vendors, TLS, no AI and no check budget) look at work finished in the last 7 days, and the owner of a promise some of it breaks gets the count; the Benar agent or the `check-done-work` MCP tool names the work items. Either line is enough to send the digest, through a work item the owner may see.
 - **Promises that keep being waived.** When work is marked *Not affected* on 3 of the last 10 work items that touched a promise, the Promises tab flags it: practice may have moved on, and the promise should be revised or held to. *Make a task to revise it* assigns that decision to the promise owner. Every promise also shows how many work items touched it and what was decided: not affected, redesigned, customers notified, promise revised. A cost line puts the work it held (and how much of it in the last 30 days) and the times it was waived next to the customers and annual contract value behind it, for the renewal where its wording can change.
 - **Failed checks.** Next to *Checks today*, the Benar page names the work items whose check failed today. Their gate stays closed until a check passes; *Check them again* queues them all.
 - **Customers at risk.** The Customers tab shows, for each customer, the open work that would break a promise they signed and the changes they are being told about, for the account manager before a renewal call. *For renewal* sums up one customer in a few sentences, worst first (what is at stake, what they are being told, their notice period), and exports them as CSV: each promise they signed, its standing, the open work that would break it, the changes they are told about, and what was decided on it so far. Work items are listed with the ones that break a promise first, then by contract value. A renewal date column in the customer CSV (an account export from Salesforce or HubSpot, once its columns carry the names) puts the date and the days left in that summary. When a newer version of a document they signed is in the register, say *DPA v4* next to *DPA v3*, the summary says which sections moving them to it changes, adds and drops. Reading a newer version in (pasted, PDF or Confluence, named *DPA v4*) shows the same comparison before any of its promises is kept, with no extra model call. The summary also says what moving them would do to open work: which held work still breaks the new wording and which would no longer be held for them (by the new wording's limits, or by the check of open work that runs when a promise is added), and which work a section the new version adds would hold. Work neither settles is listed for a fresh check. Promises without a section are paired by topic. A second file is for the customer themselves: each promise they signed and whether a change is coming, without work item keys or contract value, as a draft to read before sending.
@@ -139,11 +160,14 @@ Forge gives an app that is not a paid Marketplace app $1 of model use per hour, 
 - **CI cannot look up a receipt by itself.** It would need a Forge web trigger, an endpoint outside Atlassian, which takes an app out of Runs on Atlassian. A reviewer or coding agent looks a receipt up in Jira or with the MCP tool *look up a check*.
 - **Customer notices are Jira tasks**, not Jira Service Management requests: that would need service desk permissions that Benar does not ask for.
 - **Promises must be written down.** Benar checks work against promises it has on record; an unwritten promise, or one only in an email, is invisible to it.
+- **Teamwork Graph is not used.** Promises, customers and the work they hold would fit it well, but it needs new permissions, and that would make every installation approve the app again.
+- **No outside agents.** Benar's agent runs in Rovo and its tools are exposed over MCP; it does not use `rovo:agentConnector` to bring in an agent hosted elsewhere.
+- **Not on the Marketplace yet.** [`docs/marketplace-listing.md`](docs/marketplace-listing.md) holds the listing text, and the privacy policy and terms are in [`PRIVACY.md`](PRIVACY.md) and [`TERMS.md`](TERMS.md); submitting needs a Marketplace partner account.
 - **Scale.** Storage lists every tracked work item for the Benar page, which suits hundreds of open work items, not tens of thousands.
 
 ## Built with
 
-Forge (UI Kit, issue context and issue panel, dashboard gadget, triggers, scheduled triggers, async events, KVS, workflow validator, Jira entity properties), Forge LLM (Claude Sonnet 5.5), Rovo agents and actions, `rovo:mcp`.
+Forge (UI Kit, issue context and issue panel, dashboard gadget, Confluence macro, triggers, scheduled triggers, async events, KVS, workflow validator, Jira entity properties), Forge LLM (Claude Sonnet 5.5), Rovo agents and actions, `rovo:mcp`. Outside Atlassian, only in the customer's own CI: OPA / Conftest (Rego) and a GitHub Action with SARIF output.
 
 No outside servers and no egress: `forge eligibility` reports the production version as eligible for the Runs on Atlassian program.
 
@@ -156,7 +180,7 @@ forge deploy -e development
 forge install --site <site>.atlassian.net -p Jira -e development
 ```
 
-The code running in production for judging is tagged `v3.58-codegeist` (production version 3.58.0).
+The code running in production for judging is tagged `v3.59-codegeist` (production version 3.59.0).
 
 On this machine, run the Forge CLI through `./fg` (Git Bash) or `fg.cmd` (PowerShell). They run it on a bundled Node 24.
 
