@@ -104,7 +104,7 @@ Or with this repository as a GitHub Action (`@v1`, or a commit for a fixed versi
     sarif: true   # optional: also to GitHub code scanning; needs security-events: write
 ```
 
-In Bitbucket Pipelines. Not run on Bitbucket itself yet; on 21 December the same image and script ran in Docker the way Pipelines runs a step (`/bin/sh`, Conftest 0.71.1, on [`examples/conftest`](examples/conftest)): the clean file passed and the one that breaks three promises failed with exit code 1.
+In Bitbucket Pipelines, run on Bitbucket on 21 December in a public example repository, [benar-pipelines-demo](https://bitbucket.org/benar-ci/benar-pipelines-demo): `main` with `ok.tf` passed ([run #1](https://bitbucket.org/benar-ci/benar-pipelines-demo/pipelines/results/1)), and [the pull request](https://bitbucket.org/benar-ci/benar-pipelines-demo/pull-requests/1) that adds `breaks.tf` failed ([run #2](https://bitbucket.org/benar-ci/benar-pipelines-demo/pipelines/results/2)), naming DPA v3 §4.2, DPA v3 §6.1 and Security Addendum v2 §2.1.
 
 ```yaml
 - step:
@@ -113,6 +113,8 @@ In Bitbucket Pipelines. Not run on Bitbucket itself yet; on 21 December the same
     script:
       - conftest test --policy benar.rego --namespace benar plan.json k8s/*.yaml
 ```
+
+![Bitbucket Pipelines run #2: the Customer promises step fails on breaks.tf with three broken promises](docs/bitbucket-pipelines.png)
 
 Terraform resource types count as vendors too: a `datadog_monitor` or `pagerduty_service` in a `.tf` file fails a promise that does not approve Datadog or PagerDuty.
 
