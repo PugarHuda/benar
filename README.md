@@ -6,7 +6,7 @@ Engineering ships a change that quietly makes a promise to customers untrue: a D
 
 Contract tools tell you what you promised, and policy gates enforce internal rules. Benar stops the work item that would break a promise to a customer.
 
-**Try it:** [JUDGES.md](JUDGES.md), about 15 minutes · [the 2-minute video](https://youtu.be/tInt4WV3mSU) · production 4.6.0, Runs on Atlassian, no egress
+**Try it:** [JUDGES.md](JUDGES.md), about 15 minutes · [the 2-minute video](https://youtu.be/tInt4WV3mSU) · production 4.8.0, Runs on Atlassian, no egress
 
 ![The Benar page: share of promises that hold, work items with open findings, customers affected and contract value at risk, then a red box with the money at stake, who renews first and the one work item to open first](docs/overview.png)
 
@@ -171,6 +171,9 @@ Forge gives an app that is not a paid Marketplace app $1 of model use per hour, 
 - **CI cannot look up a receipt by itself.** It would need a Forge web trigger, an endpoint outside Atlassian, which takes an app out of Runs on Atlassian. A reviewer or coding agent looks a receipt up in Jira or with the MCP tool *look up a check*.
 - **Customer notices are Jira tasks**, not Jira Service Management requests: that would need service desk permissions that Benar does not ask for.
 - **Promises must be written down.** Benar checks work against promises it has on record; an unwritten promise, or one only in an email, is invisible to it.
+- **A first check can be argued with.** A work item's text goes to the model as data, and a promise with no regions, vendors or TLS version behind it (*no AI training on Customer Data*) depends on the model alone. Text written to talk the model out of a finding can win on the first check. Later checks of the same text can only add findings, and the rules catch any region, vendor or TLS version whatever the text says.
+- **A new promise holds work from its first check.** Adding a promise checks the open work items against it in the background, which takes a few minutes. A work item moved to Done in that time passes on the promises it was last checked against.
+- **One person, a tenth of the day's checks.** Checks that are not about a work item (Rovo, MCP, a pasted questionnaire) count against the site's 300 a day, which also hold new work items once spent, so each person may use 30 a day.
 - **Teamwork Graph needs an admin.** It is off until an admin connects it, and the version that added it (4.0) asked every installation to approve the app again for its three new permissions (read, write and delete objects).
 - **No outside agents.** Benar's agent runs in Rovo and its tools are exposed over MCP; it does not use `rovo:agentConnector` to bring in an agent hosted elsewhere.
 - **Not on the Marketplace yet.** [`docs/marketplace-listing.md`](docs/marketplace-listing.md) holds the listing text, and the privacy policy and terms are in [`PRIVACY.md`](PRIVACY.md) and [`TERMS.md`](TERMS.md); submitting needs a Marketplace partner account.
@@ -196,7 +199,7 @@ forge deploy -e development
 forge install --site <site>.atlassian.net -p Jira -e development
 ```
 
-The code running in production for judging is tagged `v4.6-codegeist` (production version 4.6.0).
+The code running in production for judging is tagged `v4.8-codegeist` (production version 4.8.0).
 
 On this machine, run the Forge CLI through `./fg` (Git Bash) or `fg.cmd` (PowerShell). They run it on a bundled Node 24.
 

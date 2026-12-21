@@ -119,8 +119,16 @@ const storedSample = (text, claims) => {
   return findings && claimsKey(claims) === SAMPLE_KEY ? { findings, stored: true } : null;
 };
 
+// A comment or subtask arrived after the last check: the gate holds until a check that read it completes.
+// Cleared only if it is no newer than the check's start, so one that lands mid-check waits for the next.
+const talkSeen = async (issueKey, started) => {
+  const at = await kvs.get(`talk:${issueKey}`);
+  if (at && at <= started) await kvs.delete(`talk:${issueKey}`);
+};
+
 export async function checkIssue(issueKey, { force = false, actor } = {}) {
   if (await isGenerated(issueKey)) return setIssueProperty({ issueKey, findings: [] });
+  const started = new Date().toISOString();
   const issue = await readIssue(issueKey);
   const claims = await listClaims();
   const prev = await getState(issueKey);
@@ -134,6 +142,7 @@ export async function checkIssue(issueKey, { force = false, actor } = {}) {
   const commentsHash = textHash(comments);
   if (!force && checked && prev.claimsVersion === version && (prev.commentsHash || textHash('')) === commentsHash) {
     await setIssueProperty(prev);
+    await talkSeen(issueKey, started);
     return prev;
   }
 
@@ -170,6 +179,7 @@ export async function checkIssue(issueKey, { force = false, actor } = {}) {
   state.findings = carryOver(state.findings, prev, hash, claims, issue.text);
   state.findings = await byApps(state.findings, prev, comments, issue.text, prev?.hash !== hash ? actor : null);
   await putState(state);
+  await Promise.all([talkSeen(issueKey, started), kvs.delete(`queued:${issueKey}`)]); // the state now speaks for it
   // Edited again while we were checking: leave the gate pending for the queued re-check.
   if (textHash((await readIssue(issueKey)).text) === hash) await setIssueProperty(state);
   await watchOwners(issueKey, state.findings, prev, claims);
@@ -205,7 +215,8 @@ async function postComment(issueKey, text, mention = []) {
 // The workflow validator. It reads Benar's own record and the work item's text as they are now.
 async function gateCheck(issueKey, mode) {
   if (await isGenerated(issueKey)) return { result: true };
-  const [state, queued, claims] = await Promise.all([getState(issueKey), kvs.get(`queued:${issueKey}`), listClaims()]);
+  const [state, queued, claims, talk] = await Promise.all([getState(issueKey), kvs.get(`queued:${issueKey}`), listClaims(), kvs.get(`talk:${issueKey}`)]);
+  if (state && talk) return gateOutcome({ result: false, errorMessage: 'Benar: a new comment or subtask on this work item has not been checked yet. Wait a minute for the check, or select Check again in the Benar panel.' }, mode);
   // No record at all: the work item predates Benar, unless it was made a moment ago. Queued but not checked yet: it waits, like any unchecked edit.
   const unchecked = () => gateOutcome(gateVerdict({ hash: null, findings: [] }, null), mode);
   if (!state) return queued || (claims.length && madeJustNow((await readIssue(issueKey)).created)) ? unchecked() : { result: true };
@@ -223,9 +234,14 @@ export async function gateAnswer(issueKey) {
 export async function noteGateSeen(issueKey, transition) {
   const project = String(issueKey).split('-')[0];
   const to = transition?.to?.id ?? transition?.to;
-  const seen = (await kvs.get(`gate:seen:${project}`)) || { to: [] };
-  if (to != null && !seen.to.includes(String(to))) seen.to = [...seen.to, String(to)].slice(-20);
-  await kvs.set(`gate:seen:${project}`, { ...seen, at: new Date().toISOString() });
+  const from = transition?.from?.id ?? transition?.from;
+  const seen = (await kvs.get(`gate:seen:${project}`)) || {};
+  const pair = `${from}>${to}`;
+  // From and to together: another move into Done from the same status may skip the gate, so a target alone is not enough.
+  const pairs = (seen.pairs || []).filter((x) => x !== pair);
+  if (to != null && from != null) pairs.push(pair);
+  else console.warn('gate seen without from/to', JSON.stringify(transition || null).slice(0, 300));
+  await kvs.set(`gate:seen:${project}`, { pairs: pairs.slice(-20), at: new Date().toISOString() });
 }
 
 // Prove it: ask Jira, as the person asking, to move a held work item to Done, and report what Jira answered.
@@ -235,15 +251,19 @@ export async function proveGate(issueKey, actor) {
   if (!answer.holds) return { tried: false, message: 'The gate would let this work item through, so there is nothing to prove.' };
   const seen = await kvs.get(`gate:seen:${String(issueKey).split('-')[0]}`);
   if (!seen || Date.now() - Date.parse(seen.at) > 14 * 864e5) return { tried: false, message: 'Jira has not run the Benar gate in this space in the last 14 days. Add it to the move to Done in the workflow first.' };
-  const { transitions = [] } = await jira(route`/rest/api/3/issue/${issueKey}/transitions`, {}, 'user');
-  const t = transitions.find((x) => x.to?.statusCategory?.key === 'done' && seen.to.includes(String(x.to.id)));
-  if (!t) return { tried: false, message: 'None of the moves to Done open to you here goes through the Benar gate.' };
+  const [{ transitions = [] }, now] = await Promise.all([jira(route`/rest/api/3/issue/${issueKey}/transitions`, {}, 'user'), jira(route`/rest/api/3/issue/${issueKey}?fields=status`, {}, 'user')]);
+  const from = String(now?.fields?.status?.id);
+  // Only a move Jira ran the gate on, from this status to that one, and the only move open to you into that status:
+  // two moves into the same status cannot be told apart, and the one without the gate would really move the work item.
+  const into = (x) => transitions.filter((y) => String(y.to?.id) === String(x.to?.id)).length;
+  const t = transitions.find((x) => x.to?.statusCategory?.key === 'done' && (seen.pairs || []).includes(`${from}>${x.to.id}`) && into(x) === 1);
+  if (!t) return { tried: false, message: 'None of the moves to Done open to you from this status is one Jira has run the Benar gate on. Try the move yourself: the gate answers the same way.' };
   const res = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}/transitions`, { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ transition: { id: t.id } }) });
   if (!res.ok) {
     const text = await res.text();
     let said = text;
     try { const j = JSON.parse(text); said = [...(j.errorMessages || []), ...Object.values(j.errors || {})].join(' ') || text; } catch { /* not JSON: keep the text */ }
-    const refused = res.status === 400;
+    const refused = res.status === 400 && said.includes('Benar');
     await audit({ actor, action: refused ? 'Prove it: Jira refused the move to Done' : 'Prove it: the move failed', issueKey, detail: said.slice(0, 300) });
     return { tried: true, refused, transition: t.name, message: said.slice(0, 600) };
   }
@@ -311,7 +331,9 @@ export async function issueView(issueKey, accountId) {
   const generated = await kvs.get(`generated:${issueKey}`);
   if (generated) return generatedView(issueKey, generated.parent);
   const [state, claims, customers, issue, undo] = await Promise.all([getState(issueKey), listClaims(), listCustomers(), readIssue(issueKey), kvs.get(`undo:${issueKey}`)]);
-  // Never checked, or edited since: the old findings are about a text that is gone.
+  // Never checked and nothing queued: made before Benar or its promises. Say so, rather than a spinner that never ends.
+  if (!state && !madeJustNow(issue.created) && !(await kvs.get(`queued:${issueKey}`))) return { issueKey, unchecked: true, claimCount: claims.length };
+  // Queued, or edited since: the old findings are about a text that is gone.
   if (!state || (state.hash && state.hash !== textHash(issue.text))) return { issueKey, pending: true, claimCount: claims.length };
   const { findings, total, affected } = withExposure(state.findings, claims, customers);
   // Who looks decides what the panel offers: the owner answers requests, anyone else asks. The resolvers check again.

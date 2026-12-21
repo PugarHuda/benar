@@ -508,17 +508,22 @@ export async function answerWorkItem(issueKey) {
 // The customer's copy of a questionnaire answer: sent by a person from the panel, after reading the internal one.
 export async function questionnaireDraft(issueKey) {
   const d = await kvs.get(`qdraft:${issueKey}`);
-  return d ? { answered: d.answers.filter((a) => a.answer).length, total: d.answers.length, changing: d.answers.filter((a) => a.changing).length, sentAt: d.sentAt || null } : null;
+  return d ? { answered: d.answers.filter((a) => a.answer).length, total: d.answers.length, changing: d.answers.filter((a) => a.changing).length, sentAt: d.sentAt || null, at: d.at || null } : null;
 }
-export async function sendQuestionnaire(issueKey, actor) {
+// Sends exactly the answers the person read: `at` is the draft their panel showed. If the request was edited since,
+// Benar answered it again, and the new answers must be read in the internal note first.
+export async function sendQuestionnaire(issueKey, actor, at) {
   const d = await kvs.get(`qdraft:${issueKey}`);
   if (!d) throw new Error('Benar has not answered a questionnaire on this work item.');
   if (d.sentAt) throw new Error(`Already sent on ${d.sentAt.slice(0, 10)}.`);
+  if (at !== (d.at || null)) throw new Error('The answers changed since this panel loaded: the request was edited and Benar answered it again. Read the new internal note, then reload and send.');
+  // Marked sent before posting, so a second click cannot post twice; undone if the post fails.
+  await kvs.set(`qdraft:${issueKey}`, { ...d, sentAt: new Date().toISOString() });
   const p = (t, bold) => ({ type: 'paragraph', content: [{ type: 'text', text: t.slice(0, 2000), ...(bold ? { marks: [{ type: 'strong' }] } : {}) }] });
   const content = d.answers.flatMap((a) => [p(a.question, true), p(a.answer || 'We will come back to you on this question.'), ...(a.sources.length ? [p(`Source: ${a.sources.join('; ')}`)] : [])]);
-  await jira(route`/rest/api/3/issue/${issueKey}/comment`, { method: 'POST', body: JSON.stringify({ body: { type: 'doc', version: 1, content }, properties: [{ key: 'sd.public.comment', value: { internal: false } }] }) });
-  const sentAt = new Date().toISOString();
-  await kvs.set(`qdraft:${issueKey}`, { ...d, sentAt });
+  // As the person sending: the reply is theirs, and Jira Service Management decides whether they may reply to the customer.
+  await jira(route`/rest/api/3/issue/${issueKey}/comment`, { method: 'POST', body: JSON.stringify({ body: { type: 'doc', version: 1, content }, properties: [{ key: 'sd.public.comment', value: { internal: false } }] }) }, 'user')
+    .catch(async (e) => { await kvs.set(`qdraft:${issueKey}`, d); throw e; });
   await audit({ actor, action: 'Questionnaire answers sent to the customer', issueKey, detail: `${d.answers.filter((a) => a.answer).length} of ${d.answers.length} answered${d.answers.some((a) => a.changing) ? '; some may change with open work' : ''}` });
   return questionnaireDraft(issueKey);
 }

@@ -6,7 +6,7 @@ import * as checks from './checks.js';
 import * as register from './register.js';
 import { syncGraph } from './graph.js';
 import { isOpen, statusLabel, agentsFile, textRisk } from './check.js';
-import { requireAdmin, requireIssue, requireJiraUser, markPending, useCheckBudget, listClaims, listCustomers, listStates, getState, claimsVersion, audit, textHash, jira, noteFailure, clearFailure, failuresToday } from './store.js';
+import { requireAdmin, requireIssue, requireJiraUser, markPending, useCheckBudget, usePersonBudget, PERSON_DAILY_LIMIT, listClaims, listCustomers, listStates, getState, claimsVersion, audit, textHash, jira, noteFailure, clearFailure, failuresToday } from './store.js';
 import { route } from '@forge/api';
 
 const queue = new Queue({ key: 'benar-checks' });
@@ -77,9 +77,9 @@ resolver.define('questionnaireDraft', async ({ context }) => {
   await requireIssue(issueKeyOf(context));
   return register.questionnaireDraft(issueKeyOf(context));
 });
-resolver.define('sendQuestionnaire', async ({ context }) => {
+resolver.define('sendQuestionnaire', async ({ payload, context }) => {
   await requireIssue(issueKeyOf(context), 'ADD_COMMENTS');
-  return register.sendQuestionnaire(issueKeyOf(context), context.accountId);
+  return register.sendQuestionnaire(issueKeyOf(context), context.accountId, payload?.at ?? null);
 });
 resolver.define('askGate', async ({ payload }) => {
   const key = String(payload?.issueKey || '');
@@ -89,7 +89,10 @@ resolver.define('askGate', async ({ payload }) => {
 // The same rules-only search as the check-done-work tool, for anyone on the Promises tab; it names only work they can see.
 resolver.define('checkDoneWork', ({ payload }) => doneWorkAction({ promise_id: payload?.id }));
 resolver.define('confirmClaim', ({ payload, context }) => register.confirmClaim(payload?.id, context.accountId));
-resolver.define('answerQuestionnaire', ({ payload }) => register.answerQuestionnaire(payload.text));
+resolver.define('answerQuestionnaire', async ({ payload, context }) => {
+  if (!(await usePersonBudget(context.accountId))) throw new Error(`You have used your ${PERSON_DAILY_LIMIT} checks for today. The rest of the site's checks are kept for work items.`);
+  return register.answerQuestionnaire(payload.text);
+});
 
 // Everything that changes the register, shows customers or spends many checks is for Jira admins.
 const admin = (name, fn) => resolver.define(name, async ({ payload, context }) => {
@@ -205,7 +208,7 @@ export async function onIssueEvent(event) {
   const key = event.issue.key;
   // A comment can change the plan, so work Benar already knows is judged again.
   if (event.eventType === 'avi:jira:commented:issue') {
-    if (await getState(key)) await check(key);
+    if (await getState(key)) { await kvs.set(`talk:${key}`, new Date().toISOString()); await check(key); }
     else if (await kvs.get(`notice:${key}`)) await job({ type: 'notice', taskKey: key, actor: event.atlassianId }); // a copy of the notice, pasted
     return;
   }
@@ -221,7 +224,7 @@ export async function onIssueEvent(event) {
   // A subtask is part of its parent's plan: a new or renamed one means the parent is judged again.
   if ((created || changed.includes('summary')) && event.issue.fields?.issuetype?.subtask !== false) {
     const parent = (await jira(route`/rest/api/3/issue/${key}?fields=parent`).catch(() => null))?.fields?.parent?.key;
-    if (parent && (await getState(parent))) await check(parent);
+    if (parent && (await getState(parent))) { await kvs.set(`talk:${parent}`, new Date().toISOString()); await check(parent); }
   }
 }
 
@@ -310,6 +313,7 @@ export const checkChangeAction = jiraUsersOnly(async (payload, context) => {
   if (text.length < 10) return { error: 'Describe the planned change in a sentence or more.' };
   const [claims, customers] = await Promise.all([listClaims(), listCustomers()]);
   if (!claims.length) return { error: 'No promises recorded yet. Add them on the Benar page in Jira.' };
+  if (!(await usePersonBudget(context?.principal?.accountId))) return { error: `You have used your ${PERSON_DAILY_LIMIT} checks for today. The rest of the site's checks are kept for work items.` };
   if (!(await useCheckBudget())) return { error: 'Benar has reached its daily check limit on this site. Try again tomorrow.' };
   const { findings } = await checks.judge(text, claims);
   const result = brief(checks.withExposure(findings, claims, customers));
@@ -415,8 +419,9 @@ export const agentInstructionsAction = jiraUsersOnly(async () => ({ instructions
 
 export const openDecisionsAction = jiraUsersOnly(async () => ({ open_decisions: await register.openDecisions() }));
 
-export const questionnaireAction = jiraUsersOnly(async (payload) => {
+export const questionnaireAction = jiraUsersOnly(async (payload, context) => {
   try {
+    if (!(await usePersonBudget(context?.principal?.accountId))) return { error: `You have used your ${PERSON_DAILY_LIMIT} checks for today.` };
     return { answers: await register.answerQuestionnaire(payload.questions) };
   } catch (e) {
     return { error: e.message };

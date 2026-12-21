@@ -693,14 +693,15 @@ test('promiseObjects sends each promise to Teamwork Graph linked to the open wor
   const [a, b] = promiseObjects(claims, states, 'https://x.atlassian.net/jira/apps/a/e', '2026-12-21T00:00:00.000Z');
   assert.equal(a.id, 'benar-promise-C01');
   assert.deepEqual(a.associations.set[0], { associationType: 'issueIdOrKeys', values: ['KAN-4'] });
-  assert.match(a['atlassian:document'].content.text, /KAN-4 Move logs to us-east-1/);
+  assert.match(a['atlassian:document'].content.text, /would make it untrue: 1 /);
+  assert.doesNotMatch(a['atlassian:document'].content.text, /KAN-4|us-east-1/);
   assert.equal(b.associations, undefined);
   assert.match(b['atlassian:document'].content.text, /No open work/);
   assert.doesNotMatch(JSON.stringify([a, b]), /\$|arr/i);
   const [c] = promiseObjects([{ ...claims[0], pageId: '42' }], [...states, { issueKey: 'KAN-7', findings: [{ claimId: 'C01', verdict: 'breaks', decision: { type: 'notify', taskKey: 'KAN-8' } }] }], 'https://x.atlassian.net/jira/apps/a/e');
   assert.equal(c.url, 'https://x.atlassian.net/wiki/pages/viewpage.action?pageId=42');
   assert.deepEqual(c.associations.set[0].values, ['KAN-4', 'KAN-8']);
-  assert.match(c['atlassian:document'].content.text, /KAN-8 \(for KAN-7\)/);
+  assert.match(c['atlassian:document'].content.text, /told about 1 change to it/);
 });
 
 test('textRisk checks release notes against the promises by rules alone', () => {

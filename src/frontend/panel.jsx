@@ -178,26 +178,27 @@ function App() {
   useEffect(() => { load(); invoke('questionnaireDraft').then(setDraft).catch(() => {}); }, []);
 
   // A new or edited work item is checked in the background; poll until the result lands.
+  // Keyed on the boolean, not the view: each poll sets a new view, which would restart the 4-minute stop forever.
+  const waiting = Boolean(view?.pending || (waitingSince && view && !view.generated && !(view.checkedAt >= waitingSince)));
   useEffect(() => {
-    const waiting = view?.pending || (waitingSince && view?.checkedAt && view.checkedAt < waitingSince);
     if (!waiting) return undefined;
     const t = setInterval(load, 4000);
     const stop = setTimeout(() => clearInterval(t), 4 * 60 * 1000);
     return () => { clearInterval(t); clearTimeout(stop); };
-  }, [view, waitingSince]);
+  }, [waiting]);
 
   const act = async (fn) => {
     setBusy(true); setError(null);
     try { await fn(); } catch (e) { setError(e.message.replace(/^There was an error invoking the function - /, '')); } finally { setBusy(false); }
   };
-  const recheck = () => act(async () => { setWaitingSince(new Date().toISOString()); await invoke('recheck'); });
+  const recheck = () => act(async () => { setWaitingSince(new Date().toISOString()); await invoke('recheck'); load(); });
   const decide = (claimId, type, note) => act(async () => setView(await invoke('decide', { claimId, type, note })));
   const reopen = (claimId) => act(async () => setView(await invoke('reopen', { claimId })));
   const answer = (claimId, approve) => act(async () => setView(await invoke('answerRequest', { claimId, approve })));
   const undo = () => act(async () => { await invoke('undoSuggestion'); applied(); });
 
   if (!view) return <Spinner label="Loading Benar" />;
-  const checking = view.pending || (waitingSince && view.checkedAt < waitingSince);
+  const checking = waiting;
   const open = (view.findings || []).filter((f) => f.open);
   const due = (view.findings || []).filter((f) => DUE[f.decision?.type]);
   const applied = () => { setWaitingSince(new Date().toISOString()); load(); jiraView.refresh().catch(() => {}); };
@@ -207,6 +208,8 @@ function App() {
       {error ? <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage> : null}
       {checking ? (
         <Inline space="space.100" alignBlock="center"><Spinner size="small" /><Text>Checking this work item against {view.claimCount} promises to customers…</Text></Inline>
+      ) : view.unchecked ? (
+        <SectionMessage appearance="information" title="Not checked yet"><Text>This work item was made before Benar or its promises, and has not been edited since. Check again checks it against {view.claimCount} promises now.</Text></SectionMessage>
       ) : view.note ? (
         <SectionMessage appearance="information"><Text>{view.note}</Text></SectionMessage>
       ) : open.length ? (
@@ -252,10 +255,10 @@ function App() {
         </Inline>
       </Inline>
       {gateSays ? <Text size="small">{gateSays.holds ? `Moving it to Done now, Jira would say: "${gateSays.message}"` : gateSays.message ? `Warn only: the gate lets it through and records: ${gateSays.message}` : 'Moving it to Done now, the gate lets it through.'}</Text> : null}
-      {draft ? (
+      {draft?.total ? (
         <SectionMessage appearance={draft.sentAt ? 'success' : 'information'} title={draft.sentAt ? 'Questionnaire answers sent to the customer' : 'Questionnaire answers are internal until a person sends them'}>
           <Text>{draft.sentAt ? `Sent on ${new Date(draft.sentAt).toLocaleString()}.` : `Benar answered ${draft.answered} of ${draft.total} questions from the promises on record, in the internal comment.${draft.changing ? ` ${draft.changing} of the answers may change with open work: check the Benar page first.` : ''} Questions with no promise behind them go out as "We will come back to you".`}</Text>
-          {draft.sentAt ? null : <Button appearance="primary" spacing="compact" isDisabled={busy} onClick={() => act(async () => setDraft(await invoke('sendQuestionnaire')))}>Send to customer</Button>}
+          {draft.sentAt ? null : <Button appearance="primary" spacing="compact" isDisabled={busy} onClick={() => act(async () => setDraft(await invoke('sendQuestionnaire', { at: draft.at })))}>Send to customer</Button>}
         </SectionMessage>
       ) : null}
     </Stack>

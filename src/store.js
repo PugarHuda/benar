@@ -51,6 +51,18 @@ export async function clearFailure(issueKey) {
   await kvs.set('meta:failures', was);
 }
 export const failuresToday = async () => { const f = await kvs.get('meta:failures'); return f?.day === today() ? f.items : {}; };
+// Checks that are not about a work item (Rovo, MCP, pasted questionnaires) come from the same daily budget that holds
+// new work items once it runs out, so one person may use a tenth of it a day.
+// ponytail: read-modify-write; two calls at the same instant can both pass, which only bends the cap by one.
+export const PERSON_DAILY_LIMIT = Math.floor(DAILY_CHECK_LIMIT / 10);
+export async function usePersonBudget(accountId) {
+  if (!accountId) return true; // no caller named: the site's budget alone applies, rather than one shared bucket for everyone
+  const key = `ucap:${today()}:${accountId}`;
+  const n = (await kvs.get(key)) || 0;
+  if (n >= PERSON_DAILY_LIMIT) return false;
+  await kvs.set(key, n + 1, { ttl: { value: 2, unit: 'DAYS' } });
+  return true;
+}
 export async function useCheckBudget() {
   if ((await usedToday()) >= DAILY_CHECK_LIMIT) return false;
   await kvs.set(`${usageKey()}${randomUUID()}`, 1, { ttl: { value: 3, unit: 'DAYS' } });

@@ -1013,8 +1013,10 @@ export function promiseObjects(claims, states, page, now = new Date().toISOStrin
     const name = `${c.source}${c.section ? ` ${c.section}` : ''}`;
     const pageUrl = c.pageId && origin ? `${origin}/wiki/pages/viewpage.action?pageId=${c.pageId}` : '';
     const text = [`Promise to customers (${name}): ${c.text}`, pageUrl ? `Written in Confluence: ${pageUrl}` : '', c.confirmedAt ? `Its owner last confirmed it on ${c.confirmedAt.slice(0, 10)}.` : '',
-      breaking.length ? `Open work that would make it untrue: ${breaking.map((s) => `${s.issueKey} ${s.summary || ''}`.trim()).join('; ')}.` : 'No open work makes it untrue.',
-      notices.length ? `Customers are being told about a change in: ${notices.map((n) => `${n.task} (for ${n.for})`).join('; ')}.` : ''].filter(Boolean).join('\n');
+      // Counts only: the document is readable by the whole workspace, and a key or summary may come from a project the reader cannot see.
+      // The linked work items go in associations, which Atlassian shows only to people who can see them.
+      breaking.length ? `Open work items that would make it untrue: ${breaking.length} (listed in Benar).` : 'No open work makes it untrue.',
+      notices.length ? `Customers are being told about ${notices.length} change${notices.length === 1 ? '' : 's'} to it.` : ''].filter(Boolean).join('\n');
     const obj = {
       schemaVersion: '1.0', id: `benar-promise-${c.id}`, updateSequenceNumber: Date.parse(now), displayName: `${name}: ${c.text}`.slice(0, 255),
       description: text.slice(0, 1000), url: pageUrl || page || 'https://developer.atlassian.com/', createdAt: c.createdAt || now, lastUpdatedAt: now,
