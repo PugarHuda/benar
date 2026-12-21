@@ -114,6 +114,7 @@ modules:
         - get-check-receipt
         - get-agent-instructions
         - check-done-work
+        - can-move-to-done
   automation:actionProvider:
     - key: benar-automation
       actions:
@@ -146,6 +147,7 @@ modules:
         - get-check-receipt
         - get-agent-instructions
         - check-done-work
+        - can-move-to-done
   action:
     - key: benar-automation-text
       name: 'Benar: check text against promises'
@@ -238,6 +240,20 @@ modules:
           required: true
           description: A plain description of what will be built or changed, in a sentence
             or more. A pull request description or a diff also works.
+    - key: can-move-to-done
+      name: Would Jira let this work item move to Done
+      function: action-gate
+      actionVerb: GET
+      description: Asks the Benar workflow gate what Jira would answer if the work
+        item were moved to Done now, without moving it. Use it before closing a work
+        item; if canMoveToDone is false, do not close it.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The Jira work item key, for example KAN-12. Defaults to the work
+            item being viewed.
     - key: get-work-item-findings
       name: Get Benar findings for a work item
       function: action-work-item
@@ -361,6 +377,8 @@ modules:
       handler: index.checkChangeAction
     - key: action-work-item
       handler: index.workItemAction
+    - key: action-gate
+      handler: index.gateAction
     - key: action-find
       handler: index.findPromisesAction
     - key: action-open

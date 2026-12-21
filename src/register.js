@@ -501,7 +501,26 @@ export async function answerWorkItem(issueKey) {
   ])];
   await jira(route`/rest/api/3/issue/${issueKey}/comment`, { method: 'POST', body: JSON.stringify({ body: { type: 'doc', version: 1, content }, properties: [{ key: 'sd.public.comment', value: { internal: true } }] }) });
   await kvs.set(`answered:${issueKey}`, seen); // only once answered, so a failed try is tried again on the next edit
+  await kvs.set(`qdraft:${issueKey}`, { answers: answers.map((a) => ({ question: a.question, answer: a.basis.length ? a.answer : null, sources: a.basis.map((b) => b.source), changing: a.changing.length })), at: new Date().toISOString() });
   await audit({ actor: 'Benar', action: 'Questionnaire answered in a comment', issueKey, detail: `${answers.length} questions, ${answers.filter((a) => a.basis.length).length} answered` });
+}
+
+// The customer's copy of a questionnaire answer: sent by a person from the panel, after reading the internal one.
+export async function questionnaireDraft(issueKey) {
+  const d = await kvs.get(`qdraft:${issueKey}`);
+  return d ? { answered: d.answers.filter((a) => a.answer).length, total: d.answers.length, changing: d.answers.filter((a) => a.changing).length, sentAt: d.sentAt || null } : null;
+}
+export async function sendQuestionnaire(issueKey, actor) {
+  const d = await kvs.get(`qdraft:${issueKey}`);
+  if (!d) throw new Error('Benar has not answered a questionnaire on this work item.');
+  if (d.sentAt) throw new Error(`Already sent on ${d.sentAt.slice(0, 10)}.`);
+  const p = (t, bold) => ({ type: 'paragraph', content: [{ type: 'text', text: t.slice(0, 2000), ...(bold ? { marks: [{ type: 'strong' }] } : {}) }] });
+  const content = d.answers.flatMap((a) => [p(a.question, true), p(a.answer || 'We will come back to you on this question.'), ...(a.sources.length ? [p(`Source: ${a.sources.join('; ')}`)] : [])]);
+  await jira(route`/rest/api/3/issue/${issueKey}/comment`, { method: 'POST', body: JSON.stringify({ body: { type: 'doc', version: 1, content }, properties: [{ key: 'sd.public.comment', value: { internal: false } }] }) });
+  const sentAt = new Date().toISOString();
+  await kvs.set(`qdraft:${issueKey}`, { ...d, sentAt });
+  await audit({ actor, action: 'Questionnaire answers sent to the customer', issueKey, detail: `${d.answers.filter((a) => a.answer).length} of ${d.answers.length} answered${d.answers.some((a) => a.changing) ? '; some may change with open work' : ''}` });
+  return questionnaireDraft(issueKey);
 }
 
 // Mondays: each promise owner hears which work items still wait for a decision on their promises.

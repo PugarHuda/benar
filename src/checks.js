@@ -1,5 +1,5 @@
 // Checking work items, recording decisions, and re-judging when a promise changes.
-import { route } from '@forge/api';
+import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { chat } from '@forge/llm';
 import { MODEL, statedAsDone, buildMessages, parseReply, FINDINGS_SCHEMA, EDITS_SCHEMA, verifyFindings, exposure, isOpen, isHeld, isLive, plural, vague, madeJustNow, applyRules, applyEdits, strongest, raisedInComments, adfToText, norm, shipping, addDays, impact, keywordBaseline, gateVerdict, gateOutcome, gateDecision, doneRecently, dueForReview, ownerMustDecide, REVIEW_DAYS, clearedByEdit, rollout, rolloutWithoutNames, appAuthor } from './check.js';
@@ -217,6 +217,38 @@ export async function gateAnswer(issueKey) {
   const mode = await kvs.get('gate:mode');
   const out = await gateCheck(issueKey, mode);
   return { holds: out.result === false, message: out.errorMessage || out.warned || '', mode: mode === 'warn' ? 'warn' : 'hold' };
+}
+
+// The validator notes where Jira runs it, so Prove it only tries a move that Jira has already sent through the gate.
+export async function noteGateSeen(issueKey, transition) {
+  const project = String(issueKey).split('-')[0];
+  const to = transition?.to?.id ?? transition?.to;
+  const seen = (await kvs.get(`gate:seen:${project}`)) || { to: [] };
+  if (to != null && !seen.to.includes(String(to))) seen.to = [...seen.to, String(to)].slice(-20);
+  await kvs.set(`gate:seen:${project}`, { ...seen, at: new Date().toISOString() });
+}
+
+// Prove it: ask Jira, as the person asking, to move a held work item to Done, and report what Jira answered.
+// ponytail: tries only a target status the gate has run on in the last 14 days; a gate removed since then would let the move through, and the answer says so.
+export async function proveGate(issueKey, actor) {
+  const answer = await gateAnswer(issueKey);
+  if (!answer.holds) return { tried: false, message: 'The gate would let this work item through, so there is nothing to prove.' };
+  const seen = await kvs.get(`gate:seen:${String(issueKey).split('-')[0]}`);
+  if (!seen || Date.now() - Date.parse(seen.at) > 14 * 864e5) return { tried: false, message: 'Jira has not run the Benar gate in this space in the last 14 days. Add it to the move to Done in the workflow first.' };
+  const { transitions = [] } = await jira(route`/rest/api/3/issue/${issueKey}/transitions`, {}, 'user');
+  const t = transitions.find((x) => x.to?.statusCategory?.key === 'done' && seen.to.includes(String(x.to.id)));
+  if (!t) return { tried: false, message: 'None of the moves to Done open to you here goes through the Benar gate.' };
+  const res = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}/transitions`, { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ transition: { id: t.id } }) });
+  if (!res.ok) {
+    const text = await res.text();
+    let said = text;
+    try { const j = JSON.parse(text); said = [...(j.errorMessages || []), ...Object.values(j.errors || {})].join(' ') || text; } catch { /* not JSON: keep the text */ }
+    const refused = res.status === 400;
+    await audit({ actor, action: refused ? 'Prove it: Jira refused the move to Done' : 'Prove it: the move failed', issueKey, detail: said.slice(0, 300) });
+    return { tried: true, refused, transition: t.name, message: said.slice(0, 600) };
+  }
+  await audit({ actor, action: 'Prove it: Jira let the move to Done through', issueKey, detail: t.name });
+  return { tried: true, refused: false, transition: t.name, message: `Jira moved ${issueKey} to ${t.to.name}: the gate is no longer on this move. Move it back and add the gate again.` };
 }
 
 export async function gate(issueKey) {

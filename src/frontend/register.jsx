@@ -107,6 +107,7 @@ function StartHere({ data }) {
 function Headline({ data }) {
   const top = data.items.find((s) => s.open); // items come sorted: open first, then impact, then contract value
   const [answer, setAnswer] = useState(null);
+  const [proof, setProof] = useState(null);
   const { busy, act, errorBox } = useAct();
   if (!top || !data.summary) return data.summary ? <Text>{data.summary}</Text> : null;
   const title = data.atRisk.arr ? `${money(data.atRisk.arr)} a year of contracts is at stake` : 'Open work would break promises on record';
@@ -121,6 +122,8 @@ function Headline({ data }) {
         </Inline>
         {errorBox}
         {answer ? <Text>{answer.holds ? `The gate says no: "${answer.message}"` : answer.message ? `Warn only, so the gate lets it through and records: ${answer.message}` : 'The gate lets it through.'}{answer.holds ? ' Add the Benar promise gate to the move to Done in the workflow, and Jira shows this when anyone, or any bot, tries it.' : ''}</Text> : null}
+        {answer?.holds ? <Inline space="space.100" alignBlock="center"><Button spacing="compact" appearance="subtle" isDisabled={busy} onClick={() => act(async () => setProof(await invoke('proveGate', { issueKey: top.issueKey })))}>Prove it: try the move</Button><Text size="small" color="color.text.subtle">Asks Jira, as you, to move it to Done, through a move the gate has run on.</Text></Inline> : null}
+        {proof ? <Text>{proof.tried ? (proof.refused ? `Jira refused "${proof.transition}": ${proof.message}` : proof.message) : proof.message}</Text> : null}
       </Stack>
     </SectionMessage>
   );

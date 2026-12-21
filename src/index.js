@@ -64,6 +64,23 @@ resolver.define('registerView', async ({ context }) => {
   return register.registerView(benarPage(context), context.accountId);
 });
 resolver.define('listProjects', () => register.listProjects());
+resolver.define('askGateHere', async ({ context }) => {
+  await requireIssue(issueKeyOf(context));
+  return checks.gateAnswer(issueKeyOf(context));
+});
+resolver.define('proveGate', async ({ payload, context }) => {
+  const key = String(payload?.issueKey || '');
+  await requireIssue(key, 'TRANSITION_ISSUES');
+  return checks.proveGate(key, context.accountId);
+});
+resolver.define('questionnaireDraft', async ({ context }) => {
+  await requireIssue(issueKeyOf(context));
+  return register.questionnaireDraft(issueKeyOf(context));
+});
+resolver.define('sendQuestionnaire', async ({ context }) => {
+  await requireIssue(issueKeyOf(context), 'ADD_COMMENTS');
+  return register.sendQuestionnaire(issueKeyOf(context), context.accountId);
+});
 resolver.define('askGate', async ({ payload }) => {
   const key = String(payload?.issueKey || '');
   await requireIssue(key);
@@ -211,6 +228,7 @@ export async function onIssueEvent(event) {
 // The workflow gate. Fails closed: if Benar cannot tell, the work item waits.
 export async function validateGate(args) {
   try {
+    await checks.noteGateSeen(args.issue.key, args.transition).catch((e) => console.warn('gate seen', e.message));
     return await checks.gate(args.issue.key);
   } catch (e) {
     console.warn('gate failed', e.message);
@@ -332,6 +350,25 @@ export async function workItemAction(payload) {
   if (view.pending) return { workItem: key, status: 'Not checked yet. Benar checks new and edited work items within a few minutes.' };
   if (view.generated) return { workItem: key, status: view.note };
   return { workItem: key, checkedAt: view.checkedAt, status: statusLabel(view)[0], decisions_needed: view.findings.filter((f) => f.open).length, ...brief(view), waiting_for_customer_notice: view.shipping.waiting || undefined, earliest_ship_date: view.shipping.shipAfter?.slice(0, 10), rollout_in_steps: view.rollout || undefined };
+}
+
+// MCP and Rovo: what Jira would answer if this work item were moved to Done now. Nothing moves.
+export async function gateAction(payload) {
+  const key = String(payload.issueKey || payload.context?.jira?.issueKey || '').trim().toUpperCase();
+  if (!/^[A-Z][A-Z0-9_]+-\d+$/.test(key)) return { error: 'Give a work item key such as KAN-12.' };
+  try {
+    await requireIssue(key);
+  } catch {
+    return { error: `No work item ${key} that you can see.` };
+  }
+  const a = await checks.gateAnswer(key);
+  return {
+    workItem: key,
+    canMoveToDone: !a.holds,
+    gateMode: a.mode,
+    jiraWouldSay: a.message || null,
+    next: a.holds ? 'Do not close it. Open the Benar panel on the work item: someone has to change the design, notify customers, revise the promise or mark it not affected.' : 'Benar would not hold it.',
+  };
 }
 
 export const findPromisesAction = jiraUsersOnly(async (payload) => {

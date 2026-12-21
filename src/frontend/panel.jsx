@@ -172,8 +172,10 @@ function App() {
   const [waitingSince, setWaitingSince] = useState(null);
   const [error, setError] = useState(null);
 
+  const [gateSays, setGateSays] = useState(null);
+  const [draft, setDraft] = useState(null);
   const load = () => invoke('issueView').then(setView).catch((e) => setError(e.message));
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); invoke('questionnaireDraft').then(setDraft).catch(() => {}); }, []);
 
   // A new or edited work item is checked in the background; poll until the result lands.
   useEffect(() => {
@@ -244,8 +246,18 @@ function App() {
           <Text size="small" color="color.text.subtle">{view.checkedAt ? `Checked ${new Date(view.checkedAt).toLocaleString()}` : ''}</Text>
           {view.stored && !checking ? <Text size="small" color="color.text.subtle">· Benar's recorded result for this exact sample text. Check again asks the model.</Text> : null}
         </Inline>
-        {view.generated ? null : <Button appearance="subtle" onClick={recheck} isDisabled={busy}>Check again</Button>}
+        <Inline space="space.050">
+          {view.generated ? null : <Button appearance="subtle" onClick={() => act(async () => setGateSays(await invoke('askGateHere')))} isDisabled={busy}>Ask the gate</Button>}
+          {view.generated ? null : <Button appearance="subtle" onClick={recheck} isDisabled={busy}>Check again</Button>}
+        </Inline>
       </Inline>
+      {gateSays ? <Text size="small">{gateSays.holds ? `Moving it to Done now, Jira would say: "${gateSays.message}"` : gateSays.message ? `Warn only: the gate lets it through and records: ${gateSays.message}` : 'Moving it to Done now, the gate lets it through.'}</Text> : null}
+      {draft ? (
+        <SectionMessage appearance={draft.sentAt ? 'success' : 'information'} title={draft.sentAt ? 'Questionnaire answers sent to the customer' : 'Questionnaire answers are internal until a person sends them'}>
+          <Text>{draft.sentAt ? `Sent on ${new Date(draft.sentAt).toLocaleString()}.` : `Benar answered ${draft.answered} of ${draft.total} questions from the promises on record, in the internal comment.${draft.changing ? ` ${draft.changing} of the answers may change with open work: check the Benar page first.` : ''} Questions with no promise behind them go out as "We will come back to you".`}</Text>
+          {draft.sentAt ? null : <Button appearance="primary" spacing="compact" isDisabled={busy} onClick={() => act(async () => setDraft(await invoke('sendQuestionnaire')))}>Send to customer</Button>}
+        </SectionMessage>
+      ) : null}
     </Stack>
   );
 }
