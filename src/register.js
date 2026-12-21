@@ -719,14 +719,19 @@ export async function benchmark(full, kind) {
 }
 
 // ---------- sample data ----------
+// Loading again adds only what is missing: an owner, limits or a renewal date someone set on a sample record stay.
+// Remove sample promises, then load, to start over.
 export async function loadSample(projectKey, actor) {
-  for (const c of SAMPLE_CLAIMS) await kvs.set(`claim:${c.id}`, { ...c, status: 'active' });
-  for (const c of SAMPLE_CUSTOMERS) await kvs.set(`customer:${c.id}`, c);
-  await bumpClaimsVersion();
-  await audit({ actor, action: 'Sample data loaded' });
+  let added = 0;
+  for (const c of SAMPLE_CLAIMS) if (!(await kvs.get(`claim:${c.id}`))) { await kvs.set(`claim:${c.id}`, { ...c, status: 'active' }); added += 1; }
+  for (const c of SAMPLE_CUSTOMERS) if (!(await kvs.get(`customer:${c.id}`))) { await kvs.set(`customer:${c.id}`, c); added += 1; }
+  if (added) {
+    await bumpClaimsVersion();
+    await audit({ actor, action: 'Sample data loaded' });
+  }
   const keys = [];
   if (projectKey) for (const s of SAMPLE_ISSUES) keys.push(await createIssue(projectKey, s.summary, [para(s.description)]));
-  return keys;
+  return { keys, added };
 }
 
 export async function removeSample(actor) {

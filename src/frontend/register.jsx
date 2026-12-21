@@ -40,7 +40,8 @@ function Sample({ hasData, reload, refresh, projects }) {
   const { busy, act, errorBox } = useAct();
   const load = () => act(async () => {
     const r = await invoke('loadSample', { projectKey: project?.value });
-    setMessage(r.created.length ? `Created ${r.created.join(', ')}. Benar is checking them now. Findings appear under Work items within a minute.` : 'Sample promises and customers loaded.');
+    const kept = r.added ? '' : ' The sample promises and customers were already here and are kept as they are.';
+    setMessage(r.created.length ? `Created ${r.created.join(', ')}. Benar is checking them now. Findings appear under Work items within a minute.${kept}` : r.added ? 'Sample promises and customers loaded.' : kept.trim());
     if (r.created.length) setLooks(12);
     await reload();
   });

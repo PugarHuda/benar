@@ -173,9 +173,9 @@ admin('runBenchmark', async (p) => {
   await job({ type: 'benchmark', full: p.full === true && register.isDev() });
 });
 admin('loadSample', async (p, actor) => {
-  const keys = await register.loadSample(p.projectKey, actor);
+  const { keys, added } = await register.loadSample(p.projectKey, actor);
   for (const k of keys) await check(k);
-  return { created: keys };
+  return { created: keys, added };
 });
 admin('removeSample', async (_p, actor) => {
   await register.removeSample(actor);
