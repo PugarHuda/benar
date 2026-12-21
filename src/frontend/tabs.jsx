@@ -316,6 +316,7 @@ export function Accuracy({ data, reload }) {
             <Inline space="space.100">
               {['1a', '1b', '2', '3', '4'].map((n) => <Button key={n} appearance="subtle" isDisabled={busy} onClick={() => act(() => invoke('runBenchmark', { kind: `safe-${n}` }))}>{`Safe versions, set ${n}`}</Button>)}
               <Button appearance="subtle" isDisabled={busy} onClick={() => act(() => invoke('runBenchmark', { kind: 'questions' }))}>Questionnaire set</Button>
+              <Button appearance="subtle" isDisabled={busy} onClick={() => act(() => invoke('runBenchmark', { kind: 'independent' }))}>Set 4: separate agent</Button>
               <Button appearance="subtle" isDisabled={busy} onClick={() => act(() => invoke('runBenchmark', { kind: 'negated' }))}>Set 5: said not to</Button>
               <Button appearance="subtle" isDisabled={busy} onClick={() => act(() => invoke('runBenchmark', { kind: 'blind2' }))}>Set 6: second blind set</Button>
             </Inline>

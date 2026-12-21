@@ -669,6 +669,12 @@ export async function benchmark(full, kind) {
     console.log('bench blind2', JSON.stringify(r));
     return kvs.set('bench:blind2', r);
   }
+  // Set 4 alone, to compare a change to the instructions without running all 116.
+  if (kind === 'independent') {
+    const r = await runBenchmark(INDEPENDENT_CASES, SAMPLE_CLAIMS, score);
+    console.log('bench independent', JSON.stringify(r));
+    return kvs.set('bench:independent', r);
+  }
   // Set 1 has 30 risky changes, more than one hour's allowance: it runs in halves, "1a" and "1b".
   const safe = /^safe-([1-4])([ab]?)$/.exec(kind || '');
   if (safe) {
