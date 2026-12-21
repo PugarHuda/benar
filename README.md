@@ -2,11 +2,11 @@
 
 *Benar* is Indonesian for "true".
 
-Companies make written promises to customers in DPAs, security addendums, trust centres and questionnaires. Then engineering ships a change that quietly makes one of them untrue. Benar reads every new or edited Jira work item and checks it against those promises. When a work item would break one, Benar shows the exact promise, the exact words in the work item, which customers signed it, their contract value and the longest notice period. It then asks someone to decide what happens before the work can be done.
+Engineering ships a change that quietly makes a promise to customers untrue: a DPA clause, a security addendum, a questionnaire answer. Benar checks every Jira work item (summary, description, comments, subtasks) against those promises. When one would break, it quotes the promise and the words that break it, shows the customers, contract value and notice period behind it, and holds the move to Done until someone decides.
 
-Contract tools tell you what you promised. Benar stops the work item that would break it.
+Contract tools tell you what you promised, and policy gates enforce internal rules. Benar stops the work item that would break a promise to a customer.
 
-Policy checkers and policy gates enforce internal rules, such as an amount, an approval, or a sentence on a policy page in Confluence. Benar reads the plan as people wrote it, in the summary, description, comments and subtasks, and weighs it against what customers were promised, with the customers, contract value and notice periods behind each promise.
+**Try it:** [JUDGES.md](JUDGES.md), about 15 minutes · [the 2-minute video](https://youtu.be/tInt4WV3mSU) · production 4.6.0, Runs on Atlassian, no egress
 
 ![The Benar page: share of promises that hold, work items with open findings, customers affected and contract value at risk, then a red box with the money at stake, who renews first and the one work item to open first](docs/overview.png)
 
