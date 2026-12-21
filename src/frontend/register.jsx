@@ -120,7 +120,7 @@ function Headline({ data }) {
           <Text size="small" color="color.text.subtle">What Jira would hear if someone moved it to Done now. Nothing moves.</Text>
         </Inline>
         {errorBox}
-        {answer ? <Text>{answer.holds ? `The gate says no: "${answer.message}"` : answer.message ? `Warn only, so the gate lets it through and records: ${answer.message}` : 'The gate lets it through.'}{answer.holds ? ' Put the Benar promise gate on the workflow (step 6 below) and Jira shows this when anyone, or any bot, moves it to Done.' : ''}</Text> : null}
+        {answer ? <Text>{answer.holds ? `The gate says no: "${answer.message}"` : answer.message ? `Warn only, so the gate lets it through and records: ${answer.message}` : 'The gate lets it through.'}{answer.holds ? ' Add the Benar promise gate to the workflow's move to Done, and Jira shows this when anyone, or any bot, tries it.' : ''}</Text> : null}
       </Stack>
     </SectionMessage>
   );
