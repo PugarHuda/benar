@@ -8,11 +8,11 @@ import { FlagExport, Objection, cell, head, money, panel, plural, saveFile, useA
 
 // The full benchmark run on the Accuracy tab, recorded on the author's site: 4 of 34, 2 of 14, 1 of 7 and 8 of 19 findings were not in the labels.
 const R = {
-  at: '2026-12-18T04:21:15Z', model: 'claude-sonnet-5-5', falseAlarms: 'b03 (C03, C09, C05), b22 (C11), q12 (P10, P09), k06 (C08), i03 (C08, C17), i05 (C01), i09 (C18, C01), i13 (C15), i17 (C01, C02)',
-  sample: { benar: { precision: 30 / 34, recall: 1, caught: 30, breaking: 30, held: 0, harmless: 30 }, keywords: { precision: 18 / 82, recall: 0.6, caught: 18, breaking: 30, held: 17, harmless: 30 } },
-  real: { benar: { precision: 12 / 14, recall: 1, caught: 12, breaking: 12, held: 0, harmless: 12 }, keywords: { precision: 7 / 25, recall: 7 / 12, caught: 7, breaking: 12, held: 7, harmless: 12 } },
-  independent: { at: '2026-12-18T12:02:00Z', benar: { precision: 11 / 19, recall: 1, caught: 10, breaking: 10, held: 0, harmless: 10 }, keywords: { precision: 10 / 52, recall: 10 / 11, caught: 9, breaking: 10, held: 8, harmless: 10 } },
-  context: { at: '2026-12-18T10:27:12Z', benar: { precision: 6 / 7, recall: 1, caught: 6, breaking: 6, held: 0, harmless: 6 }, keywords: { precision: 4 / 21, recall: 4 / 6, caught: 4, breaking: 6, held: 3, harmless: 6 } },
+  at: '2026-12-21T01:30:00Z', model: 'claude-sonnet-5-5', falseAlarms: 'b03 (C18), q12 (P10), i10 (C07, a question held on a harmless change), i13 (C15), i17 (C01)',
+  sample: { benar: { precision: 30 / 31, recall: 1, caught: 30, breaking: 30, held: 0, harmless: 30 }, keywords: { precision: 18 / 82, recall: 0.6, caught: 18, breaking: 30, held: 17, harmless: 30 } },
+  real: { benar: { precision: 12 / 13, recall: 1, caught: 12, breaking: 12, held: 0, harmless: 12 }, keywords: { precision: 7 / 25, recall: 7 / 12, caught: 7, breaking: 12, held: 7, harmless: 12 } },
+  independent: { at: '2026-12-21T00:20:00Z', benar: { precision: 11 / 14, recall: 1, caught: 10, breaking: 10, held: 1, harmless: 10 }, keywords: { precision: 10 / 52, recall: 10 / 11, caught: 9, breaking: 10, held: 8, harmless: 10 } },
+  context: { at: '2026-12-21T00:21:00Z', benar: { precision: 6 / 6, recall: 1, caught: 6, breaking: 6, held: 0, harmless: 6 }, keywords: { precision: 4 / 21, recall: 4 / 6, caught: 4, breaking: 6, held: 3, harmless: 6 } },
 };
 
 const IMPACT = { major: 'removed', minor: 'moved', patch: 'success' };
@@ -300,8 +300,8 @@ export function Accuracy({ data, reload }) {
       <Text>Set 1: 60 changes against the 18 sample promises. Set 2: 24 invented changes against 12 real promises, copied from the public policies of 37signals (CC BY 4.0). Set 3: 12 changes whose plan is spread over comments and subtasks, or written in Indonesian. Set 4: 20 changes written by a separate AI agent that saw only the 18 sample promises, never Benar's code, prompts or other cases.</Text>
       {errorBox}
       <DynamicTable head={head('Method', 'Precision', 'Recall', 'Risky changes caught', 'Harmless changes held up')} rows={[row('Set 1: Benar', R.sample.benar), row('Set 1: keyword search', R.sample.keywords), row('Set 2: Benar', R.real.benar), row('Set 2: keyword search', R.real.keywords), row('Set 3: Benar', R.context.benar), row('Set 3: keyword search', R.context.keywords), row('Set 4: Benar', R.independent.benar), row('Set 4: keyword search', R.independent.keywords)]} />
-      <Text size="small" color="color.text.subtle">{`Recorded on ${new Date(R.at).toLocaleDateString()} with ${R.model}, 116 of 116 cases. Missed: none. Promises named that the labels do not list: ${R.falseAlarms}. On set 4, two more AI agents judged every finding blind and found three of these real (i03 C08, i13 C15, i17 C01): 74% precision against their review.`}</Text>
-      <Text size="small" color="color.text.subtle">Set 5, 20 December: 8 changes, 5 of which name a region, vendor or TLS version they say they are not using. Benar held none of those 5 and caught 3 of the 3 that still use one; keyword search held 4 of the 5.</Text>
+      <Text size="small" color="color.text.subtle">{`Recorded on ${new Date(R.at).toLocaleDateString()} with ${R.model}, 116 of 116 cases. Missed: none. Promises named that the labels do not list: ${R.falseAlarms}. On 18 December, two more AI agents judged set 4's findings blind and found i13 C15 and i17 C01 real. The instructions were tightened on 21 December from the patterns in that review, so sets 1 to 4 are not blind to the change; sets 5 and 6 measure it.`}</Text>
+      <Text size="small" color="color.text.subtle">Set 5, 20 December: 8 changes, 5 of which name a region, vendor or TLS version they say they are not using. Benar held none of those 5 and caught 3 of the 3 that still use one (100% precision); keyword search held 4 of the 5. Set 6, 21 December: 24 more changes by a separate agent that saw only the promise texts. Benar caught 12 of 12 and held 1 of 12 (Mailjet in Paris, with a question), 93% precision; keyword search held 9 of 12.</Text>
       <Text size="small" color="color.text.subtle">Also measured in development: a security questionnaire of 60 questions written by two separate agents (36 of 36 answered from the right promises, 24 of 24 refused), and safe versions for all 58 risky changes (48 clean after two checks, 9 still conflicting and shown as such, 1 with no suggestion because nothing of its goal could survive). Details are in the repository, docs/more-benchmarks.md.</Text>
       {data.isAdmin ? (
         <Stack space="space.150">

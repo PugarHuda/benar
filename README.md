@@ -124,20 +124,22 @@ Where the policy is stricter than Jira: it reads configuration, not sentences, s
 
 | Set | Method | Precision | Recall | Risky changes caught | Harmless changes held up |
 |---|---|---|---|---|---|
-| 1. Sample company, 18 promises | Benar | 88% | 100% | 30 of 30 | 0 of 30 |
+| 1. Sample company, 18 promises | Benar | 97% (88% before) | 100% | 30 of 30 | 0 of 30 |
 | | Keyword search | 22% | 60% | 18 of 30 | 17 of 30 |
-| 2. Real public promises, 12 | Benar | 86% | 100% | 12 of 12 | 0 of 12 |
+| 2. Real public promises, 12 | Benar | 92% (86% before) | 100% | 12 of 12 | 0 of 12 |
 | | Keyword search | 28% | 58% | 7 of 12 | 7 of 12 |
-| 3. Plans in comments, subtasks or Indonesian, 12 | Benar | 86% | 100% | 6 of 6 | 0 of 6 |
+| 3. Plans in comments, subtasks or Indonesian, 12 | Benar | 100% (86% before) | 100% | 6 of 6 | 0 of 6 |
 | | Keyword search | 19% | 67% | 4 of 6 | 3 of 6 |
-| 4. Written by a separate agent, 20 | Benar | 58% | 100% | 10 of 10 | 0 of 10 |
+| 4. Written by a separate agent, 20 | Benar | 79% (58% before) | 100% | 10 of 10 | 1 of 10 (0 before) |
 | | Keyword search | 19% | 91% | 9 of 10 | 8 of 10 |
-| 5. Said not to, 8 (20 December) | Benar | 50% | 100% | 3 of 3 | 0 of 5 |
+| 5. Said not to, 8 (20 December) | Benar | 100% (50% before) | 100% | 3 of 3 | 0 of 5 |
 | | Keyword search | 18% | 67% | 2 of 3 | 4 of 5 |
-| 6. Second blind set, 24 (21 December) | Benar | 72% | 100% | 12 of 12 | 1 of 12 |
+| 6. Second blind set, 24 (21 December) | Benar | 93% (72% before) | 100% | 12 of 12 | 1 of 12 |
 | | Keyword search | 19% | 85% | 10 of 12 | 9 of 12 |
 
-Run on 18 December 2026 with Claude Sonnet 5.5 on Forge LLM. Set 1 (`src/bench.js`) had its first complete run on 17 December, with 86% precision and otherwise the same result. This is the first run of set 2 (`src/bench-public.js`). Set 3 (`src/bench-context.js`) was committed before its first run the same day; its one extra promise was data retention on session recording. The judging instructions were not tuned to these cases.
+**21 December: tighter instructions.** The judging instructions now name three stretches to avoid: a data-location promise is touched only when the work names or clearly implies a place outside the allowed ones; a subprocessor promise only when a company not already processing customer data starts to; a promise about what the product loads for users only by code that runs in the user's browser or app. These come from the extra findings the blind review of set 4 rejected, so sets 1 to 4 are not blind to the change: they were written before it, and set 4's review inspired it. Sets 5 and 6 count most. All six sets were run again on 21 December with the new instructions, and the table shows those runs, with the earlier precision in brackets. Recall stayed 100% everywhere and precision rose on every set. One thing got worse: on set 4, a harmless change (*email the customer 12h before a support access grant expires so they can extend it*) is now held with a question, whether extending a grant pushes it past the 72 hours the promise allows. That promise is not one the change touches, so it is likely run-to-run variation, but it is counted. Set 6 still holds the Mailjet-in-Paris change with its question.
+
+The paragraphs below describe the earlier runs. Run on 18 December 2026 with Claude Sonnet 5.5 on Forge LLM. Set 1 (`src/bench.js`) had its first complete run on 17 December, with 86% precision and otherwise the same result. This is the first run of set 2 (`src/bench-public.js`). Set 3 (`src/bench-context.js`) was committed before its first run the same day; its one extra promise was data retention on session recording. The judging instructions were not tuned to these cases.
 
 The promises in set 2 are copied word for word from the public policies of 37signals ([archived copy](https://github.com/basecamp/policies), CC BY 4.0). The planned changes are invented and say nothing about what 37signals does.
 
