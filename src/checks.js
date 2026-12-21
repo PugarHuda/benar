@@ -330,7 +330,7 @@ async function generatedView(issueKey, saved) {
 export async function issueView(issueKey, accountId) {
   const generated = await kvs.get(`generated:${issueKey}`);
   if (generated) return generatedView(issueKey, generated.parent);
-  const [state, claims, customers, issue, undo] = await Promise.all([getState(issueKey), listClaims(), listCustomers(), readIssue(issueKey), kvs.get(`undo:${issueKey}`)]);
+  const [state, claims, customers, issue, undo, talk] = await Promise.all([getState(issueKey), listClaims(), listCustomers(), readIssue(issueKey), kvs.get(`undo:${issueKey}`), kvs.get(`talk:${issueKey}`)]);
   // Never checked and nothing queued: made before Benar or its promises. Say so, rather than a spinner that never ends.
   if (!state && !madeJustNow(issue.created) && !(await kvs.get(`queued:${issueKey}`))) return { issueKey, unchecked: true, claimCount: claims.length };
   // Queued, or edited since: the old findings are about a text that is gone.
@@ -341,6 +341,7 @@ export async function issueView(issueKey, accountId) {
   const ownerOf = (f) => claims.find((c) => c.id === f.claimId)?.owner;
   return {
     ...state,
+    talk: Boolean(talk), // the gate holds for it; say so rather than show a clean panel
     findings: findings.map((f) => ({
       ...f, open: isOpen(f), exposure: hideNames(f.exposure, admin), elsewhere: !f.ruleOnly && Boolean(f.changeQuote) && !norm(issue.text).includes(norm(f.changeQuote)),
       canAnswer: Boolean(f.request && accountId) && (admin || !ownerOf(f) || ownerOf(f) === accountId),

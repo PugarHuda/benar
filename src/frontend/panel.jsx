@@ -170,6 +170,8 @@ function App() {
   const [view, setView] = useState(null);
   const [busy, setBusy] = useState(false);
   const [waitingSince, setWaitingSince] = useState(null);
+  const [round, setRound] = useState(0); // a new Check again starts a new round of polling, even if the last one timed out
+  const [gaveUp, setGaveUp] = useState(false);
   const [error, setError] = useState(null);
 
   const [gateSays, setGateSays] = useState(null);
@@ -182,16 +184,17 @@ function App() {
   const waiting = Boolean(view?.pending || (waitingSince && view && !view.generated && !(view.checkedAt >= waitingSince)));
   useEffect(() => {
     if (!waiting) return undefined;
+    setGaveUp(false);
     const t = setInterval(load, 4000);
-    const stop = setTimeout(() => clearInterval(t), 4 * 60 * 1000);
+    const stop = setTimeout(() => { clearInterval(t); setGaveUp(true); }, 4 * 60 * 1000);
     return () => { clearInterval(t); clearTimeout(stop); };
-  }, [waiting]);
+  }, [waiting, round]);
 
   const act = async (fn) => {
     setBusy(true); setError(null);
     try { await fn(); } catch (e) { setError(e.message.replace(/^There was an error invoking the function - /, '')); } finally { setBusy(false); }
   };
-  const recheck = () => act(async () => { setWaitingSince(new Date().toISOString()); await invoke('recheck'); load(); });
+  const recheck = () => act(async () => { setWaitingSince(new Date().toISOString()); setRound((r) => r + 1); await invoke('recheck'); load(); });
   const decide = (claimId, type, note) => act(async () => setView(await invoke('decide', { claimId, type, note })));
   const reopen = (claimId) => act(async () => setView(await invoke('reopen', { claimId })));
   const answer = (claimId, approve) => act(async () => setView(await invoke('answerRequest', { claimId, approve })));
@@ -201,12 +204,15 @@ function App() {
   const checking = waiting;
   const open = (view.findings || []).filter((f) => f.open);
   const due = (view.findings || []).filter((f) => DUE[f.decision?.type]);
-  const applied = () => { setWaitingSince(new Date().toISOString()); load(); jiraView.refresh().catch(() => {}); };
+  const applied = () => { setWaitingSince(new Date().toISOString()); setRound((r) => r + 1); load(); jiraView.refresh().catch(() => {}); };
 
   return (
     <Stack space="space.200">
       {error ? <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage> : null}
-      {checking ? (
+      {view.talk && !checking ? <SectionMessage appearance="warning" title="A new comment or subtask is not checked yet"><Text>The workflow gate holds this work item until Benar has read it, usually within a minute. If this stays, select Check again.</Text></SectionMessage> : null}
+      {checking && gaveUp ? (
+        <SectionMessage appearance="information" title="Still checking"><Text>This is taking longer than usual. Reload the page to see the result, or select Check again.</Text></SectionMessage>
+      ) : checking ? (
         <Inline space="space.100" alignBlock="center"><Spinner size="small" /><Text>Checking this work item against {view.claimCount} promises to customers…</Text></Inline>
       ) : view.unchecked ? (
         <SectionMessage appearance="information" title="Not checked yet"><Text>This work item was made before Benar or its promises, and has not been edited since. Check again checks it against {view.claimCount} promises now.</Text></SectionMessage>

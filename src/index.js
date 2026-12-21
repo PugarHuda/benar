@@ -6,7 +6,7 @@ import * as checks from './checks.js';
 import * as register from './register.js';
 import { syncGraph } from './graph.js';
 import { isOpen, statusLabel, agentsFile, textRisk } from './check.js';
-import { requireAdmin, requireIssue, requireJiraUser, markPending, useCheckBudget, usePersonBudget, PERSON_DAILY_LIMIT, listClaims, listCustomers, listStates, getState, claimsVersion, audit, textHash, jira, noteFailure, clearFailure, failuresToday } from './store.js';
+import { requireAdmin, requireIssue, requireJiraUser, markPending, useCheckBudget, usePersonBudget, PERSON_DAILY_LIMIT, listClaims, listCustomers, listStates, entriesByPrefix, getState, claimsVersion, audit, textHash, jira, noteFailure, clearFailure, failuresToday } from './store.js';
 import { route } from '@forge/api';
 
 const queue = new Queue({ key: 'benar-checks' });
@@ -248,6 +248,8 @@ export async function daily() {
   await register.weeklyDigest();
   // Work items the daily check limit kept waiting: a new day has a new allowance.
   for (const s of await listStates()) if (s.waiting && !s.hash) await check(s.issueKey);
+  // A comment the gate still holds for (the limit ran out, or its check failed): try again with the new day's allowance.
+  for (const { key } of await entriesByPrefix('talk:')) await check(key.slice(5));
   await syncGraph().catch((e) => console.warn('Teamwork Graph', e.message));
 }
 

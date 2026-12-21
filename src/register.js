@@ -523,7 +523,7 @@ export async function sendQuestionnaire(issueKey, actor, at) {
   const content = d.answers.flatMap((a) => [p(a.question, true), p(a.answer || 'We will come back to you on this question.'), ...(a.sources.length ? [p(`Source: ${a.sources.join('; ')}`)] : [])]);
   // As the person sending: the reply is theirs, and Jira Service Management decides whether they may reply to the customer.
   await jira(route`/rest/api/3/issue/${issueKey}/comment`, { method: 'POST', body: JSON.stringify({ body: { type: 'doc', version: 1, content }, properties: [{ key: 'sd.public.comment', value: { internal: false } }] }) }, 'user')
-    .catch(async (e) => { await kvs.set(`qdraft:${issueKey}`, d); throw e; });
+    .catch(async (e) => { if ((await kvs.get(`qdraft:${issueKey}`))?.at === d.at) await kvs.set(`qdraft:${issueKey}`, d); throw e; }); // a newer draft stays
   await audit({ actor, action: 'Questionnaire answers sent to the customer', issueKey, detail: `${d.answers.filter((a) => a.answer).length} of ${d.answers.length} answered${d.answers.some((a) => a.changing) ? '; some may change with open work' : ''}` });
   return questionnaireDraft(issueKey);
 }
