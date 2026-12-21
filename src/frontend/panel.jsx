@@ -14,7 +14,7 @@ const VERDICT = {
 const IMPACT = {
   major: { label: 'Major: breaks a promise', appearance: 'removed' },
   minor: { label: 'Minor: may break a promise', appearance: 'moved' },
-  patch: { label: 'Patch: no promise affected', appearance: 'success' },
+  patch: { label: 'No promise affected', appearance: 'success' },
 };
 const DUE = { redesign: 'Design change due', revise: 'Promise revision due' };
 const day = (iso) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
@@ -210,7 +210,7 @@ function App() {
       ) : view.note ? (
         <SectionMessage appearance="information"><Text>{view.note}</Text></SectionMessage>
       ) : open.length ? (
-        <SectionMessage appearance="error" title={`If this ships as written, ${open.length} ${open.length === 1 ? 'promise' : 'promises'} to customers ${open.length === 1 ? 'becomes' : 'become'} untrue`}>
+        <SectionMessage appearance="error" title={`If this ships as written, ${open.length} ${open.length === 1 ? 'promise' : 'promises'} to customers ${open.some((f) => f.verdict === 'breaks') ? (open.length === 1 ? 'becomes' : 'become') : 'may become'} untrue`}>
           <Text>{plural(view.total.count, 'customer')}{worth(view.total.arr)} · longest notice period {view.total.noticeDays} days. Decide what happens to each promise before this work item can be done.</Text>
         </SectionMessage>
       ) : due.length ? (
