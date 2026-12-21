@@ -218,10 +218,10 @@ function Seal({ seal }) {
 }
 
 // The gate can watch before it holds: a team sees what it would refuse, in the trail below, before it refuses anything.
-function GateMode({ initial, entries = [] }) {
+function GateMode({ initial, entries = [], onChange }) {
   const [mode, setMode] = useState(initial);
   const { busy, act, errorBox } = useAct();
-  const set = (m) => act(async () => setMode(await invoke('setGateMode', { mode: m })));
+  const set = (m) => act(async () => { setMode(await invoke('setGateMode', { mode: m })); onChange(); }); // the switch is in the trail at once
   // ponytail: counted from the entries this tab loaded (the latest ones); the CSV has all of them
   const week = entries.filter((e) => e.action === 'Gate in warn mode: let through' && Date.now() - new Date(e.at).getTime() < 7 * 86400000);
   const items = new Set(week.map((e) => e.issueKey)).size;
@@ -243,15 +243,17 @@ function GateMode({ initial, entries = [] }) {
 
 export function Audit({ data }) {
   const [log, setLog] = useState(null);
-  const { act, errorBox } = useAct();
-  useEffect(() => { if (data.isAdmin) act(async () => setLog(await invoke('auditView'))); }, []);
+  const { busy, act, errorBox } = useAct();
+  // Loaded when the tab opens; Refresh shows what happened since, such as a move a person just tried in another tab.
+  const load = () => act(async () => setLog(await invoke('auditView')));
+  useEffect(() => { if (data.isAdmin) load(); }, []);
   if (!data.isAdmin) return <Text>Only Jira admins can see the audit trail.</Text>;
   if (!log) return <Stack>{errorBox || <Spinner label="Loading audit trail" />}</Stack>;
   return (
     <Stack space="space.200">
       <Text>Every finding, decision, customer notice and change to a promise: who, when, and the words that led to it. Benar only adds entries; it never edits or removes them.</Text>
       {errorBox}
-      <GateMode initial={data.gateMode || 'hold'} entries={log.entries} />
+      <GateMode initial={data.gateMode || 'hold'} entries={log.entries} onChange={load} />
       <SectionMessage appearance={data.graph ? 'success' : 'information'} title={data.graph ? 'Teamwork Graph: connected' : 'Teamwork Graph: not connected'}>
         <Text>{data.graph
           ? `${plural(data.graph.sent, 'promise')} sent${data.graph.at ? ` on ${new Date(data.graph.at).toLocaleString()}` : ''}${data.graph.rejected ? `, ${data.graph.rejected} refused (see the app logs)` : ''}. Rovo Search and Chat find them, linked to the work that would make them untrue.`
@@ -259,6 +261,7 @@ export function Audit({ data }) {
       </SectionMessage>
       <Seal seal={log.seal} />
       <FileCard fileName={`benar-audit-${new Date().toISOString().slice(0, 10)}.csv`} fileType="text/csv" onDownload={async () => saveFile(`benar-audit-${new Date().toISOString().slice(0, 10)}.csv`, new Blob([`﻿${await invoke('auditCsv')}`], { type: 'text/csv' }))} />
+      <Inline><Button spacing="compact" appearance="subtle" isDisabled={busy} onClick={load}>{busy ? 'Refreshing…' : 'Refresh'}</Button></Inline>
       <DynamicTable
         rowsPerPage={20}
         emptyView="Nothing recorded yet."
