@@ -714,12 +714,12 @@ export function overview({ claims, open, atRisk, customers = [], today }) {
   return [atRisk.count ? `${plural(open, 'open work item')} would break promises ${plural(atRisk.count, 'customer')} signed${atRisk.arr ? `, worth $${atRisk.arr.toLocaleString('en-US')} a year` : ''}.` : `${plural(open, 'open work item')} would break promises on record. No customer on record has signed them yet.`,
     first ? `Of them, ${first.name} renews first, on ${first.renewsOn}, in ${plural(Math.round((Date.parse(first.renewsOn) - Date.parse(today)) / 864e5), 'day')}.` : ''].filter(Boolean).join(' ');
 }
-// The cost of waiting: where the work at stake needs notice, whether a notice sent today ends before they renew.
+// The cost of waiting: where the work at stake needs notice, whether a notice sent today ends before they renew. It names its length: a customer's own terms can make it longer than their usual notice period.
 const noticeLine = (day, today, notice) => {
   if (!day || !today || !notice || Date.parse(day) < Date.parse(today)) return '';
   const ends = addDays(today, notice).slice(0, 10);
   const k = Math.round((Date.parse(day) - Date.parse(ends)) / 864e5);
-  return `If they have to be told, a notice sent today ends on ${ends}, ${k < 0 ? `${plural(-k, 'day')} after they renew` : k === 0 ? 'the day they renew' : `${plural(k, 'day')} before they renew`}.`;
+  return `If they have to be told, a ${notice}-day notice sent today ends on ${ends}, ${k < 0 ? `${plural(-k, 'day')} after they renew` : k === 0 ? 'the day they renew' : `${plural(k, 'day')} before they renew`}.`;
 };
 const renewsLine = (day, today) => {
   if (!day || !today) return '';

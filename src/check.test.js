@@ -518,7 +518,7 @@ test('renewal date: from a CRM export column, in the summary, and checked', () =
   assert.match(renewalSummary({ name: 'H', renewsOn: '2026-12-01' }, row, { today: '2026-12-20' }), /renewal date on record, 2026-12-01, has passed/);
   // work at stake that needs 30 days' notice, 26 days before they renew: a notice sent today ends after renewal
   const held = [['DPA §4.2', 'EU only', 30, 'threatened', 'K-1', '', '']];
-  assert.match(renewalSummary({ name: 'H', renewsOn: '2027-01-15' }, held, { today: '2026-12-20' }), /They renew on 2027-01-15, in 26 days\. If they have to be told, a notice sent today ends on 2027-01-19, 4 days after they renew\.$/);
+  assert.match(renewalSummary({ name: 'H', renewsOn: '2027-01-15' }, held, { today: '2026-12-20' }), /They renew on 2027-01-15, in 26 days\. If they have to be told, a 30-day notice sent today ends on 2027-01-19, 4 days after they renew\.$/);
   assert.match(renewalSummary({ name: 'H', renewsOn: '2027-03-01' }, held, { today: '2026-12-20' }), /ends on 2027-01-19, 41 days before they renew\.$/);
 });
 
