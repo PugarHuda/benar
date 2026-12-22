@@ -32,11 +32,11 @@ function Gadget() {
   const open = data.items.filter((s) => s.open && (!config.space || spaceOf(s.issueKey) === config.space));
   return (
     <Stack space="space.100">
-      <Inline space="space.200" shouldWrap>
-        <Text><Strong>{`${data.standing.score}%`}</Strong> of promises hold</Text>
-        <Text><Strong>{String(open.length)}</Strong>{` work items ${config.space ? `in ${config.space} ` : ''}wait for a decision`}</Text>
-        {config.space ? null : <Text><Strong>{money(data.atRisk.arr)}</Strong> contract value at risk</Text>}
-      </Inline>
+      <Text>
+        <Strong>{`${data.standing.score}%`}</Strong>{' of promises hold · '}
+        <Strong>{String(open.length)}</Strong>{open.length === 1 ? ' work item ' : ' work items '}{config.space ? `in ${config.space} ` : ''}{open.length === 1 ? 'waits for a decision' : 'wait for a decision'}
+        {config.space ? null : <>{' · '}<Strong>{money(data.atRisk.arr)}</Strong>{' contract value at risk'}</>}
+      </Text>
       {open.slice(0, 5).map((s) => (
         // The label on its own line: next to a long title the row squeezes it to "Bre...".
         <Stack key={s.issueKey} space="space.050">

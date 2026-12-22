@@ -1,7 +1,7 @@
 // The Benar page: register of promises and customers, imports, exports, questionnaires and sample data.
 import { getAppContext, route } from '@forge/api';
 import { kvs } from '@forge/kvs';
-import { CLAIMS_SCHEMA, ANSWERS_SCHEMA, CONFLICTS_SCHEMA, verifyConflicts, rollout, rolloutWithoutNames, exposure, isOpen, isHeld, isLive, statusLabel, impact, shipping, standing, claimStanding, customersFromCsv, toCsv, adfToText, norm, sealHash, verifySeals, flagdConfig, regoPolicy, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, RENEWAL_HEAD, contractDiff, customerStatement, renewalsDue, reviewsDue, compareWithRecord, upgradeEffect, overview, applyRules, vague } from './check.js';
+import { digestHtml, CLAIMS_SCHEMA, ANSWERS_SCHEMA, CONFLICTS_SCHEMA, verifyConflicts, rollout, rolloutWithoutNames, exposure, isOpen, isHeld, isLive, statusLabel, impact, shipping, standing, claimStanding, customersFromCsv, toCsv, adfToText, norm, sealHash, verifySeals, flagdConfig, regoPolicy, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, RENEWAL_HEAD, contractDiff, customerStatement, renewalsDue, reviewsDue, compareWithRecord, upgradeEffect, overview, applyRules, vague } from './check.js';
 import { SAMPLE_CLAIMS, SAMPLE_CUSTOMERS, SAMPLE_ISSUES } from './sample.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
@@ -583,7 +583,7 @@ export async function weeklyDigest(now = new Date()) {
     if (isDev()) console.log('digest lines', JSON.stringify(lines));
     const subject = waiting ? `Benar: ${waiting} ${waiting === 1 ? 'decision waits' : 'decisions wait'} on promises you own`
       : ending ? `Benar: ${ending} notice ${ending === 1 ? 'period ends' : 'periods end'} this week` : list.length ? 'Benar: a promise you own keeps being waived' : 'Benar: is a promise you own still true?';
-    await jira(route`/rest/api/3/issue/${about}/notify`, { method: 'POST', body: JSON.stringify({ subject, textBody: lines.join('\n'), to: { users: [{ accountId: owner }] } }) })
+    await jira(route`/rest/api/3/issue/${about}/notify`, { method: 'POST', body: JSON.stringify({ subject, textBody: lines.join('\n'), htmlBody: digestHtml(lines), to: { users: [{ accountId: owner }] } }) })
       .catch((e) => console.warn('digest not sent', e.message));
   }
 }

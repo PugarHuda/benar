@@ -508,6 +508,9 @@ export function applyRules(findings, claims, changeText) {
 // ---------- gate ----------
 export const addDays = (iso, days) => new Date(new Date(iso).getTime() + days * 86400000).toISOString();
 
+// Jira's mail runs the lines of a plain-text body together, so the digest is sent as a list too. Summaries are user text: escaped.
+export const digestHtml = (lines) => `<ul>${lines.map((l) => `<li>${String(l).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</li>`).join('')}</ul>`;
+
 // A "notify" decision holds the work until the notice has gone out and the longest notice period has passed.
 export function shipping(findings) {
   const notices = findings.map((f) => f.decision).filter((d) => d?.type === 'notify' && d.noticeDays > 0);

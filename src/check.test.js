@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { textRisk, promiseObjects, gateDecision, doneRecently, gateVerdict as verdictOf, gateOutcome, dueForReview, reviewsDue, ownerMustDecide, REVIEW_DAYS, parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig, appAuthor, regoPolicy, commentBody, tlsNumber, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, vendorPattern, contractDiff, customerStatement, renewalsDue, compareWithRecord, upgradeEffect, overview, stated, norm, vague, madeJustNow, plural } from './check.js';
+import { digestHtml, textRisk, promiseObjects, gateDecision, doneRecently, gateVerdict as verdictOf, gateOutcome, dueForReview, reviewsDue, ownerMustDecide, REVIEW_DAYS, parseReply, verifyFindings, exposure, isOpen, keywordBaseline, adfToText, regionsIn, applyRules, shipping, gateProperty, statusLabel, impact, standing, claimStanding, isHeld, isLive, customersFromCsv, toCsv, applyEdits, statedAsDone, strongest, raisedInComments, verifyConflicts, daysIn, gateVerdict, clearedByEdit, rollout, rolloutWithoutNames, regionMentions, sealHash, verifySeals, flagdConfig, appAuthor, regoPolicy, commentBody, tlsNumber, agentsFile, waived, promiseRecord, promiseCost, renewalRows, renewalSummary, vendorPattern, contractDiff, customerStatement, renewalsDue, compareWithRecord, upgradeEffect, overview, stated, norm, vague, madeJustNow, plural } from './check.js';
 import { CASES, score } from './bench.js';
 import { PUBLIC_CASES, PUBLIC_CLAIMS } from './bench-public.js';
 import { CONTEXT_CASES } from './bench-context.js';
@@ -728,4 +728,8 @@ test('customersFromCsv refuses a second row for the same customer rather than co
   const { customers, errors } = customersFromCsv('Account Name,Contract Value,Documents\nHalden,100,DPA v3\nhalden,200,MSA\nVireo,50,DPA v3');
   assert.deepEqual(customers.map((c) => c.name), ['Halden', 'Vireo']);
   assert.match(errors[0], /^Row 3 \(halden\): this customer is already on row 2/);
+});
+
+test('the digest mail is a list, and a summary cannot add markup to it', () => {
+  assert.equal(digestHtml(['KAN-1 <img src=x> & co', 'b']), '<ul><li>KAN-1 &lt;img src=x&gt; &amp; co</li><li>b</li></ul>');
 });
