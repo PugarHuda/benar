@@ -446,6 +446,8 @@ export async function automationCheck(payload) {
   const status = view.pending ? 'Not checked yet' : view.generated ? 'Benar task' : statusLabel(view)[0];
   const stop = payload.stopIfBroken === true || payload.stopIfBroken === 'true';
   if (stop && open.length) return { errors: [{ message: `Benar: ${key} would make a promise to customers untrue (${promises}). Record a decision in the Benar panel on the work item.` }] };
+  // An edit or a comment Benar has not read yet may break a promise: the rule waits for the check, as the gate does.
+  if (stop && (view.pending || view.talk)) return { errors: [{ message: `Benar: the latest edit or comment on ${key} has not been checked yet. Run the rule again in a few minutes.` }] };
   return { status, openFindings: open.length, promises, checkedAt: view.checkedAt || '' };
 }
 
