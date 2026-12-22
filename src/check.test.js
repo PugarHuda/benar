@@ -712,3 +712,20 @@ test('textRisk checks release notes against the promises by rules alone', () => 
   assert.match(risky.names, /us-east-1/);
   assert.equal(textRisk(claims, 'Release 4.2: faster dashboard.').status, 'No promise affected');
 });
+
+test('adfToText keeps checklist items, decisions and captions apart, so the rules see each name', () => {
+  const t = (text) => [{ type: 'text', text }];
+  const doc = { type: 'doc', content: [
+    { type: 'taskList', content: [{ type: 'taskItem', content: t('Ship logs to us-east-1') }, { type: 'taskItem', content: t('Datadog dashboards') }] },
+    { type: 'decisionList', content: [{ type: 'decisionItem', content: t('Go') }] },
+    { type: 'mediaSingle', content: [{ type: 'media', attrs: {} }, { type: 'caption', content: t('Plan') }] },
+  ] };
+  assert.equal(adfToText(doc), 'Ship logs to us-east-1\nDatadog dashboards\nGo\nPlan\n');
+  assert.deepEqual(applyRules([], SAMPLE_CLAIMS, adfToText(doc)).flatMap((f) => f.rule), ['us-east-1', 'Datadog']);
+});
+
+test('customersFromCsv refuses a second row for the same customer rather than count it twice', () => {
+  const { customers, errors } = customersFromCsv('Account Name,Contract Value,Documents\nHalden,100,DPA v3\nhalden,200,MSA\nVireo,50,DPA v3');
+  assert.deepEqual(customers.map((c) => c.name), ['Halden', 'Vireo']);
+  assert.match(errors[0], /^Row 3 \(halden\): this customer is already on row 2/);
+});

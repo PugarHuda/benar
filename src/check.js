@@ -955,6 +955,7 @@ export function customersFromCsv(text) {
   if (at.name < 0 || at.docs < 0) throw new Error('The first row must name the columns: at least name and documents; also annual value, notice days, terms and renewal date if you have them. From Salesforce or HubSpot, add the signed documents as a field (such as Documents) to the export.');
   const errors = [];
   const customers = [];
+  const rowOf = new Map(); // a CRM lists one row per contract: two rows for one customer would count it twice, and adding them up is a guess
   rows.forEach((r, i) => {
     const num = (k) => (at[k] < 0 || !r[at[k]] ? 0 : Number(r[at[k]].replace(/[$€£,\s]/g, '')));
     // Only the columns the file has: a CRM export with no value or terms column must not wipe them on import.
@@ -968,7 +969,10 @@ export function customersFromCsv(text) {
     const renews = at.renews < 0 ? '' : String(r[at.renews] || '').trim();
     const day = readDate(renews);
     if (day.date) c.renewsOn = day.date;
+    const twin = rowOf.get(c.name?.toLowerCase());
+    if (c.name && !twin) rowOf.set(c.name.toLowerCase(), i + 2);
     if (!c.name) errors.push(`Row ${i + 2}: no name.`);
+    else if (twin) errors.push(`Row ${i + 2} (${c.name}): this customer is already on row ${twin}. Use one row per customer, with the documents separated by ;.`);
     else if (renews && day.ambiguous) errors.push(`Row ${i + 2} (${c.name}): "${renews}" could be either day first or month first. Write it like 2027-03-31.`);
     else if (renews && !day.date) errors.push(`Row ${i + 2} (${c.name}): "${renews}" is not a date. Write it like 2027-03-31.`);
     else if ([c.arr ?? 0, c.noticeDays ?? 0].some((n) => !Number.isFinite(n) || n < 0)) errors.push(`Row ${i + 2} (${c.name}): annual value and notice days must be numbers.`);
@@ -999,7 +1003,8 @@ export function adfToText(node) {
   // Words people see outside text nodes: an expand's title, a status, a mention, a link card.
   const own = [node.attrs?.title, node.attrs?.text, node.attrs?.url].filter((x) => typeof x === 'string' && x).join(' ');
   const inner = (own ? `${own}\n` : '') + (node.content || []).map(adfToText).join('');
-  return ['paragraph', 'heading', 'listItem', 'codeBlock', 'blockquote'].includes(node.type) ? inner + '\n' : inner;
+  // Checklist items, decisions and captions hold text directly: without a line end "us-east-1" and "Datadog" would read as one word.
+  return ['paragraph', 'heading', 'listItem', 'codeBlock', 'blockquote', 'taskItem', 'decisionItem', 'caption'].includes(node.type) ? inner + '\n' : inner;
 }
 
 // Teamwork Graph: each promise is a document, linked to the open work that would make it untrue, so Rovo search and chat find it.

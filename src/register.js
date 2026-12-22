@@ -571,7 +571,7 @@ export async function weeklyDigest(now = new Date()) {
     const via = owned.length ? [] : [...live].sort((a, b) => Number(b.findings.some((f) => mine.has(f.claimId))) - Number(a.findings.some((f) => mine.has(f.claimId)))).slice(0, 50).map((x) => x.issueKey);
     // Read as the app, so each owner hears only about work items they may see.
     const ok = await jira(route`/rest/api/3/permissions/check`, { method: 'POST', body: JSON.stringify({ accountId: owner, projectPermissions: [{ permissions: ['BROWSE_PROJECTS'], issues: [...owned.map((x) => x.key), ...via].map((k) => Number(issues.get(k).id)) }] }) })
-      .then((r) => new Set((r.projectPermissions?.[0]?.issues || []).map(String))).catch(() => new Set());
+      .then((r) => new Set((r.projectPermissions?.[0]?.issues || []).map(String))).catch((e) => { console.warn('digest: permission check failed', e.message); return new Set(); });
     const list = owned.filter((x) => ok.has(String(issues.get(x.key).id)));
     const about = list[0]?.key || via.find((k) => ok.has(String(issues.get(k).id)));
     if (!list.length && !(reviews.get(owner) && about)) continue;

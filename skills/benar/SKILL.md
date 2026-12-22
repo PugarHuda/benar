@@ -31,6 +31,7 @@ If no such version reaches the goal, the choice belongs to people: notify the cu
 
 ## Other tools
 
+- `can-move-to-done`: what Jira would answer if a work item moved to Done now. Nothing moves. Call it before you close a work item; if it says no, do not close it and tell the user which promise holds it.
 - `check-done-work`: work finished in the last 90 days that names a region, vendor or TLS version a promise does not allow (rules only, no AI). Give the promise id from `find-promises`, or, for a drafted promise, its regions, vendors or lowest TLS version.
 - `get-agent-instructions`: every promise and its limits (regions, vendors, TLS, retention) as AGENTS.md text, as they are now. Read it at the start of a larger task; still check each concrete plan.
 - `find-promises`: what has been promised about a topic, such as encryption or AI.
