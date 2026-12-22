@@ -104,6 +104,14 @@ test('customer terms override notice days and exempt a customer from one promise
   assert.deepEqual([e.count, e.arr, e.noticeDays], [1, 10, 60]);
 });
 
+test('names pasted or spelled another way still count: an AWS zone, Word hyphens, DataDog', () => {
+  assert.deepEqual(regionsIn('zones us-east-1a and eu-central-1b'), ['us-east-1', 'eu-central-1']);
+  const limits = [{ id: 'R', source: 'DPA', regions: ['eu-central-1'] }, { id: 'V', source: 'Sub', vendors: ['AWS'] }];
+  for (const t of ['subnet in us-east-1a', 'logs to us\u2011east\u20111', 'logs to us\u200b-east-1', 'add DataDog']) assert.equal(textRisk(limits, t).status, 'At risk', t);
+  for (const t of ['subnet in eu-central-1a', 'we will not use us\u2011east\u20111a', 'remove DataDog']) assert.equal(textRisk(limits, t).status, 'No promise affected', t);
+  assert.match(regoPolicy([{ ...limits[0], text: 'EU only.' }]), /regex\.replace\(lower\(zone\), "\(\[0-9\]\)\[a-f\]\$", "\$1"\)/);
+});
+
 test('region rule confirms the model, or leaves a note that does not block', () => {
   assert.deepEqual(regionsIn('from eu-central-1 to us-east-1, europe-west4 and eastus2; well-east-1'), ['eu-central-1', 'us-east-1', 'europe-west4', 'eastus2']);
   const ruled = [{ ...claims[0], regions: ['eu-central-1'] }];

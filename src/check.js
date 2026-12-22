@@ -244,8 +244,10 @@ export function exposure(claimIds, claims, customers) {
 }
 
 // ---------- rules: checks that need no model ----------
-const REGION = /\b(?:us|eu|europe|ap|asia|sa|southamerica|northamerica|ca|me|af|il|australia)-(?:gov-)?(?:north|south|east|west|central)[a-z]*-?\d\b|\b(?:east|west|north|south|central)(?:us|europe|asia)\d?\b/gi;
-export const regionsIn = (text) => [...new Set((String(text || '').match(REGION) || []).map((r) => r.toLowerCase()))];
+const REGION = /\b(?:us|eu|europe|ap|asia|sa|southamerica|northamerica|ca|me|af|il|australia)-(?:gov-)?(?:north|south|east|west|central)[a-z]*-?\d[a-f]?\b|\b(?:east|west|north|south|central)(?:us|europe|asia)\d?\b/gi;
+// An AWS zone (us-east-1a) is in its region.
+const regionId = (r) => r.toLowerCase().replace(/(\d)[a-f]$/, '$1');
+export const regionsIn = (text) => [...new Set((String(text || '').match(REGION) || []).map(regionId))];
 // "Decided not to use us-east-1", "instead of Mailchimp", "move the backups off Ohio", "remove the Hotjar snippet":
 // a name the work says it is not using, or is taking away.
 // Looks back at most six words, and no further than the clause start or the previous match, so "move off eu-west-1 to
@@ -253,7 +255,8 @@ export const regionsIn = (text) => [...new Set((String(text || '').match(REGION)
 // ponytail: a phrase list, not understanding; "us-east-1 is not used" (said after the name) still counts. Add phrases as they turn up.
 const NOT = /\b(?:not|never|no longer|(?:do|does|did|wo|ca|should|must|is|are|was|were)n['’]t|cannot|instead of|rather than|away from|(?:mov|migrat|switch)\w*(?:\s+\S+){0,4}\s+off|remov\w*|delet\w*|drop(?:s|ped|ping)?|retir\w*|decommission\w*|stop using|phas\w* out|get rid of)\b(?!\s+(?:forget|fail|miss|only|just)\b)/i;
 export function stated(text, re) {
-  const t = String(text || '');
+  // Word and PDFs paste special hyphens and invisible characters into names such as us-east-1.
+  const t = String(text || '').normalize('NFKC').replace(/\p{Cf}/gu, '').replace(/[\u2010-\u2013\u2212]/g, '-');
   const out = [];
   const last = new Map();
   let prev = 0;
@@ -292,7 +295,7 @@ const PLACES = [
 ].map(([re, ids]) => [new RegExp(`\\b(?:${re})\\b`, 'gi'), ids.split(' ')]);
 // Every region a text names, as { id, ids, said }: "Ohio" is us-east-2 (or GCP's us-east5).
 export const regionMentions = (text) => {
-  const found = [...new Set(stated(text, REGION).map((r) => r.toLowerCase()))].map((id) => ({ id, ids: [id], said: id }));
+  const found = [...new Set(stated(text, REGION).map(regionId))].map((id) => ({ id, ids: [id], said: id }));
   for (const [re, ids] of PLACES) {
     const [m] = stated(text, re);
     if (m && !found.some((x) => ids.includes(x.id))) found.push({ id: ids[0], ids, said: `${m} (${ids.join(', ')})` });
@@ -316,7 +319,7 @@ export const tlsNumber = (t) => {
   return Number(d[0]);
 };
 // ponytail: a fixed list of common vendors, without names that are also everyday words (Segment, Linear, Notion)
-const VENDORS = 'Airtable,Algolia,Amplitude,Anthropic,Auth0,Braze,BrowserStack,Bugsnag,Cloudflare,CloudFront,Datadog,DocuSign,Dropbox,Elastic Cloud,Fastly,Firebase,Freshdesk,FullStory,Gemini,Google Analytics,Heap Analytics,Honeycomb,Hotjar,HubSpot,Intercom,LaunchDarkly,LogRocket,Mailchimp,Mailgun,Mixpanel,New Relic,Okta,OpenAI,PagerDuty,Pendo,Postmark,PostHog,Rollbar,Salesforce,SendGrid,Sentry,Slack,Snowflake,Splunk,Stripe,Supabase,Twilio,Typeform,Zapier,Zendesk'.split(',');
+const VENDORS = 'Airtable,Algolia,Amplitude,Anthropic,Auth0,Braze,BrowserStack,Bugsnag,Cloudflare,CloudFront,Datadog,DataDog,DocuSign,Docusign,Dropbox,Elastic Cloud,Fastly,Firebase,Freshdesk,FullStory,Fullstory,Gemini,Google Analytics,Heap Analytics,Honeycomb,Hotjar,HubSpot,Hubspot,Intercom,LaunchDarkly,LogRocket,Logrocket,Mailchimp,MailChimp,Mailgun,Mixpanel,New Relic,Okta,OpenAI,PagerDuty,Pagerduty,Pendo,Postmark,PostHog,Posthog,Rollbar,Salesforce,SendGrid,Sendgrid,Sentry,Slack,Snowflake,Splunk,Stripe,Supabase,Twilio,Typeform,Zapier,Zendesk'.split(',');
 // Vendors named in any promise are watched too: a promise that approves Mailgun teaches the rules that Mailgun is a vendor.
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export const vendorPattern = (claims = []) => new RegExp(`\\b(?:${[...new Set([...VENDORS, ...claims.flatMap((c) => c.vendors || []).map((v) => String(v).trim()).filter((v) => v.length > 1)])].map(esc).join('|')})\\b`, 'g');
@@ -382,9 +385,10 @@ breaks contains {"warn": p.warn, "msg": msg} if {
 	count(p.regions) > 0
 	walk(input, [path, value])
 	is_string(value)
-	some found in regex.find_n(region_pattern, value, -1)
-	not lower(found) in p.regions
-	msg := sprintf("%s: region %s at %s is not allowed (allowed: %s). Promise: %s", [p.source, lower(found), json.marshal(path), concat(", ", p.regions), p.text])
+	some zone in regex.find_n(region_pattern, value, -1)
+	found := regex.replace(lower(zone), "([0-9])[a-f]$", "$1")
+	not found in p.regions
+	msg := sprintf("%s: region %s at %s is not allowed (allowed: %s). Promise: %s", [p.source, found, json.marshal(path), concat(", ", p.regions), p.text])
 }
 
 breaks contains {"warn": p.warn, "msg": msg} if {

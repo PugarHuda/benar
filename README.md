@@ -6,7 +6,7 @@ Engineering ships a change that quietly makes a promise to customers untrue: a D
 
 Contract tools tell you what you promised, and policy gates enforce internal rules. Benar stops the work item that would break a promise to a customer.
 
-**Try it:** [JUDGES.md](JUDGES.md), about 15 minutes · [the 2-minute video](https://youtu.be/tInt4WV3mSU) · production 4.15.0, Runs on Atlassian, no egress
+**Try it:** [JUDGES.md](JUDGES.md), about 15 minutes · [the 2-minute video](https://youtu.be/tInt4WV3mSU) · production 4.16.0, Runs on Atlassian, no egress
 
 ![The Benar page: share of promises that hold, work items with open findings, customers affected and contract value at risk, then a red box with the money at stake, who renews first and the one work item to open first](docs/overview.png)
 
@@ -200,7 +200,7 @@ forge deploy -e development
 forge install --site <site>.atlassian.net -p Jira -e development
 ```
 
-The code running in production for judging is tagged `v4.15-codegeist` (production version 4.15.0).
+The code running in production for judging is tagged `v4.16-codegeist` (production version 4.16.0).
 
 On this machine, run the Forge CLI through `./fg` (Git Bash) or `fg.cmd` (PowerShell). They run it on a bundled Node 24.
 

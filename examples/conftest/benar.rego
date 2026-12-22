@@ -5,7 +5,7 @@ package benar
 
 import rego.v1
 
-region_pattern := "(?i)\\b(?:us|eu|europe|ap|asia|sa|southamerica|northamerica|ca|me|af|il|australia)-(?:gov-)?(?:north|south|east|west|central)[a-z]*-?\\d\\b|\\b(?:east|west|north|south|central)(?:us|europe|asia)\\d?\\b"
+region_pattern := "(?i)\\b(?:us|eu|europe|ap|asia|sa|southamerica|northamerica|ca|me|af|il|australia)-(?:gov-)?(?:north|south|east|west|central)[a-z]*-?\\d[a-f]?\\b|\\b(?:east|west|north|south|central)(?:us|europe|asia)\\d?\\b"
 
 vendor_pattern := "(?i)\\b(?:Airtable|Algolia|Amplitude|Anthropic|Auth0|Braze|BrowserStack|Bugsnag|Cloudflare|CloudFront|Datadog|DocuSign|Dropbox|Elastic Cloud|Fastly|Firebase|Freshdesk|FullStory|Gemini|Google Analytics|Heap Analytics|Honeycomb|Hotjar|HubSpot|Intercom|LaunchDarkly|LogRocket|Mailchimp|Mailgun|Mixpanel|New Relic|Okta|OpenAI|PagerDuty|Pendo|Postmark|PostHog|Rollbar|Salesforce|SendGrid|Sentry|Slack|Snowflake|Splunk|Stripe|Supabase|Twilio|Typeform|Zapier|Zendesk|AWS)\\b"
 
@@ -383,9 +383,10 @@ breaks contains {"warn": p.warn, "msg": msg} if {
 	count(p.regions) > 0
 	walk(input, [path, value])
 	is_string(value)
-	some found in regex.find_n(region_pattern, value, -1)
-	not lower(found) in p.regions
-	msg := sprintf("%s: region %s at %s is not allowed (allowed: %s). Promise: %s", [p.source, lower(found), json.marshal(path), concat(", ", p.regions), p.text])
+	some zone in regex.find_n(region_pattern, value, -1)
+	found := regex.replace(lower(zone), "([0-9])[a-f]$", "$1")
+	not found in p.regions
+	msg := sprintf("%s: region %s at %s is not allowed (allowed: %s). Promise: %s", [p.source, found, json.marshal(path), concat(", ", p.regions), p.text])
 }
 
 breaks contains {"warn": p.warn, "msg": msg} if {
